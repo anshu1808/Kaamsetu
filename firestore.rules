@@ -37,13 +37,14 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidUserPublic(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'city', 'preferredLanguage', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'preferredCategory', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.role in ['worker', 'shopper']
         && data.city is string && data.city.size() >= 1 && data.city.size() <= 60
         && (!('area' in data) || (data.area is string && data.area.size() <= 80))
         && data.preferredLanguage in ['en', 'hi', 'mr', 'bn', 'ta']
+        && (!('preferredCategory' in data) || data.preferredCategory in ['shop_helper', 'loading', 'delivery', 'cleaning', 'festival_staff', 'sales', 'packaging', 'kitchen', 'security', 'other'])
         && (!('skills' in data) || (
           data.skills is list
           && data.skills.size() <= 8
@@ -153,6 +154,18 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidJobTranslation(data, lang) {
+      return data.keys().hasAll(['lang', 'title', 'description', 'shiftHours', 'sourceHash', 'cachedBy', 'createdAt'])
+        && data.keys().hasOnly(['lang', 'title', 'description', 'shiftHours', 'sourceHash', 'cachedBy', 'createdAt'])
+        && data.lang == lang && data.lang in ['en', 'hi', 'mr', 'bn', 'ta']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && data.shiftHours is string && data.shiftHours.size() <= 80
+        && data.sourceHash is string && data.sourceHash.size() >= 1 && data.sourceHash.size() <= 64
+        && data.cachedBy is string && isValidId(data.cachedBy)
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     match /users/{userId} {
@@ -173,7 +186,7 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'preferredCategory', 'updatedAt']);
 
       allow delete: if false;
 
@@ -235,6 +248,45 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidId(jobId)
         && existing().employerId == request.auth.uid;
+
+      match /translations/{lang} {
+        allow get: if isSignedIn()
+          && isValidId(jobId)
+          && lang in ['en', 'hi', 'mr', 'bn', 'ta']
+          && exists(/databases/$(database)/documents/jobs/$(jobId))
+          && (
+            get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'open'
+            || get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid
+          );
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidId(jobId)
+          && lang in ['en', 'hi', 'mr', 'bn', 'ta']
+          && isValidJobTranslation(incoming(), lang)
+          && incoming().cachedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/jobs/$(jobId))
+          && (
+            get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'open'
+            || get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(jobId)
+          && lang in ['en', 'hi', 'mr', 'bn', 'ta']
+          && isValidJobTranslation(incoming(), lang)
+          && incoming().cachedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().sourceHash != existing().sourceHash
+          && exists(/databases/$(database)/documents/jobs/$(jobId))
+          && (
+            get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'open'
+            || get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid
+          );
+
+        allow delete: if false;
+      }
     }
 
     match /applications/{applicationId} {

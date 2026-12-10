@@ -7,6 +7,8 @@
 4. **Relational Existence**: Applications and Chats MUST verify via `exists()` and `get()` that the referenced `/jobs/{jobId}` exists and `employerId` matches the job's real `employerId`.
 5. **Temporal Integrity**: `createdAt` and `updatedAt` MUST equal `request.time`.
 6. **Terminal State Locking**: Once a job status is `closed`, or an application status is `accepted` or `declined`, further state transitions are blocked.
+7. **Translation Cache Integrity**: Cached translations at `/jobs/{jobId}/translations/{lang}` enforce valid language keys (`en|hi|mr|bn|ta`), Master Gate checks on parent job visibility, `cachedBy == request.auth.uid`, and block `list` scraping.
+8. **Server-Side AI Proxy & Rate Limits**: All Gemini API calls run strictly on the Express backend (`/api/ai/*`), require a verified Firebase ID token, validate structured JSON schemas, and enforce per-user sliding-window rate limits.
 
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Fail with PERMISSION_DENIED)
 1. **Unauthenticated Job Creation**: Unauthenticated user tries to create `/jobs/job1`.
@@ -20,4 +22,5 @@
 9. **Unauthorized Job Mutation**: Worker B attempts to update `wageAmount` or `status` on Shopper A's job.
 10. **Terminal State Bypass**: Shopper A attempts to reopen a `closed` job or re-decide an `accepted` application.
 11. **Chat Hijacking**: User C (not `workerId` and not `employerId`) tries to read or post to `/chats/{chatId}/messages/{msgId}`.
-12. **Client Timestamp Forgery**: User A creates a message or job with a backdated client timestamp instead of `serverTimestamp()`.
+12. **Client Timestamp Forgery**: User A creates a message, job, or translation cache doc with a backdated client timestamp instead of `serverTimestamp()`.
+13. **Invalid Translation Language / Parent Bypass**: User tries to cache a translation under `/jobs/nonexistent/translations/xx` or list `/jobs/{jobId}/translations`.

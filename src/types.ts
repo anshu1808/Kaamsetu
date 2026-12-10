@@ -54,8 +54,19 @@ export interface UserPublicProfile {
   area?: string;
   preferredLanguage: LanguageCode;
   skills?: string[];
+  preferredCategory?: JobCategory;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface JobTranslationDoc {
+  lang: LanguageCode;
+  title: string;
+  description: string;
+  shiftHours: string;
+  sourceHash: string;
+  cachedBy: string;
+  createdAt?: unknown;
 }
 
 export interface UserPrivateInfo {

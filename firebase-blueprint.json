@@ -38,6 +38,10 @@
           "type": "array",
           "description": "Bounded list of up to 8 skill tags."
         },
+        "preferredCategory": {
+          "type": "string",
+          "enum": ["shop_helper", "loading", "delivery", "cleaning", "festival_staff", "sales", "packaging", "kitchen", "security", "other"]
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -186,6 +190,47 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "JobTranslation": {
+      "title": "JobTranslation",
+      "description": "Cached translation of a job posting in one of the supported languages.",
+      "type": "object",
+      "properties": {
+        "lang": {
+          "type": "string",
+          "enum": ["en", "hi", "mr", "bn", "ta"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "shiftHours": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sourceHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "cachedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lang", "title", "description", "shiftHours", "sourceHash", "cachedBy", "createdAt"]
     },
     "JobApplication": {
       "title": "JobApplication",
@@ -362,7 +407,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserPublicProfile" },
-      "description": "User public profile (role, city, area, skills, preferredLanguage)."
+      "description": "User public profile (role, city, area, skills, preferredCategory, preferredLanguage)."
     },
     "/users/{userId}/private/info": {
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
@@ -371,6 +416,10 @@
     "/jobs/{jobId}": {
       "schema": { "$ref": "#/entities/Job" },
       "description": "City daily/hourly/monthly/festival jobs posted by shoppers/employers."
+    },
+    "/jobs/{jobId}/translations/{lang}": {
+      "schema": { "$ref": "#/entities/JobTranslation" },
+      "description": "Cached AI translations for job title/description/shiftHours per language."
     },
     "/applications/{applicationId}": {
       "schema": { "$ref": "#/entities/JobApplication" },

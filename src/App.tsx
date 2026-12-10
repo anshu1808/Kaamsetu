@@ -18,6 +18,7 @@ import {
   MessageSquare,
   PlusCircle,
   Search,
+  ShieldCheck,
   UserCircle2,
   ClipboardList,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ import { PostJobForm } from './components/PostJobForm';
 import { ApplyModal } from './components/ApplyModal';
 import { ActivityView } from './components/ActivityView';
 import { ChatView } from './components/ChatView';
+import { HelperChatDrawer } from './components/HelperChatDrawer';
 import { sanitizeText } from './utils/dates';
 
 type ActiveTab = 'board' | 'post' | 'activity' | 'messages';
@@ -91,11 +93,14 @@ export default function App() {
   const [workerChats, setWorkerChats] = useState<ChatThread[]>([]);
   const [employerChats, setEmployerChats] = useState<ChatThread[]>([]);
 
-  // Job board filters
+  // Job board filters & AI helpers
   const [searchQuery, setSearchQuery] = useState('');
   const [scheduleFilter, setScheduleFilter] = useState<'all' | ScheduleType>('all');
   const [wageFilter, setWageFilter] = useState<'all' | WageType>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | JobCategory>('all');
+  const [autoTranslate, setAutoTranslate] = useState(false);
+  const [helperOpen, setHelperOpen] = useState(false);
+  const [helperJobContext, setHelperJobContext] = useState<JobPosting | null>(null);
 
   const handleLanguageChange = (lang: LanguageCode) => {
     setLanguage(lang);
@@ -548,30 +553,55 @@ export default function App() {
                       </select>
                     </div>
 
-                    {/* Date Segmented Tabs */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(
-                        [
-                          { id: 'all', label: t.allDates },
-                          { id: 'today', label: t.schedules.today },
-                          { id: 'tomorrow', label: t.schedules.tomorrow },
-                          { id: 'day_after', label: t.schedules.day_after },
-                          { id: 'specific_date', label: t.schedules.specific_date },
-                        ] as const
-                      ).map((tab) => (
+                    {/* Date Segmented Tabs + Auto-Translate & Help Guide */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(
+                          [
+                            { id: 'all', label: t.allDates },
+                            { id: 'today', label: t.schedules.today },
+                            { id: 'tomorrow', label: t.schedules.tomorrow },
+                            { id: 'day_after', label: t.schedules.day_after },
+                            { id: 'specific_date', label: t.schedules.specific_date },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setScheduleFilter(tab.id)}
+                            className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                              scheduleFilter === tab.id
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer min-h-[38px]">
+                          <input
+                            type="checkbox"
+                            checked={autoTranslate}
+                            onChange={(e) => setAutoTranslate(e.target.checked)}
+                            className="w-4 h-4 accent-teal-700 rounded"
+                          />
+                          <span>{t.aiAutoTranslateToggle}</span>
+                        </label>
                         <button
-                          key={tab.id}
                           type="button"
-                          onClick={() => setScheduleFilter(tab.id)}
-                          className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                            scheduleFilter === tab.id
-                              ? 'bg-slate-900 text-white'
-                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                          }`}
+                          onClick={() => {
+                            setHelperJobContext(null);
+                            setHelperOpen(true);
+                          }}
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
                         >
-                          {tab.label}
+                          <ShieldCheck className="w-4 h-4 shrink-0" />
+                          <span>{t.helperBotTitle}</span>
                         </button>
-                      ))}
+                      </div>
                     </div>
                   </div>
 
@@ -599,9 +629,15 @@ export default function App() {
                             key={job.id}
                             job={job}
                             currentUid={user.uid}
+                            language={language}
+                            autoTranslate={autoTranslate}
                             application={myApp}
                             t={t}
                             onApply={(target) => setApplyTargetJob(target)}
+                            onAskSafety={(target) => {
+                              setHelperJobContext(target);
+                              setHelperOpen(true);
+                            }}
                             onChat={(target) =>
                               openChatThread({
                                 jobId: target.id,
@@ -629,6 +665,7 @@ export default function App() {
                   <PostJobForm
                     profile={profile}
                     defaultPhone={privateInfo?.phone || user.phoneNumber || ''}
+                    language={language}
                     t={t}
                     onPublished={() => setActiveTab('activity')}
                   />
@@ -783,6 +820,18 @@ export default function App() {
           t={t}
           onClose={() => setApplyTargetJob(null)}
           onApplied={() => setApplyTargetJob(null)}
+        />
+      )}
+
+      {/* Multilingual Helper & Safety Chatbot Drawer */}
+      {user && (
+        <HelperChatDrawer
+          isOpen={helperOpen}
+          language={language}
+          role={profile?.role || pendingRole}
+          jobContext={helperJobContext}
+          t={t}
+          onClose={() => setHelperOpen(false)}
         />
       )}
     </div>

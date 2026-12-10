@@ -1,11 +1,16 @@
 import { JobCategory, LanguageCode, ScheduleType, WageType } from './types';
 
-export const LANGUAGES: { code: LanguageCode; label: string; nativeLabel: string }[] = [
-  { code: 'en', label: 'English', nativeLabel: 'English' },
-  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी' },
-  { code: 'mr', label: 'Marathi', nativeLabel: 'मराठी' },
-  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা' },
-  { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்' },
+export const LANGUAGES: {
+  code: LanguageCode;
+  label: string;
+  nativeLabel: string;
+  speechLang: string;
+}[] = [
+  { code: 'en', label: 'English', nativeLabel: 'English', speechLang: 'en-IN' },
+  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी', speechLang: 'hi-IN' },
+  { code: 'mr', label: 'Marathi', nativeLabel: 'मराठी', speechLang: 'mr-IN' },
+  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা', speechLang: 'bn-IN' },
+  { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்', speechLang: 'ta-IN' },
 ];
 
 export interface TranslationDict {
@@ -102,6 +107,7 @@ export interface TranslationDict {
   preferredLang: string;
   skillsLabel: string;
   skillsPlaceholder: string;
+  preferredCategoryLabel: string;
   authModalTitle: string;
   authModalSub: string;
   continueWithGoogle: string;
@@ -124,6 +130,34 @@ export interface TranslationDict {
   statusOpen: string;
   statusFilled: string;
   statusClosed: string;
+  // Phase 1 AI features
+  aiQuickFillTitle: string;
+  aiQuickFillSub: string;
+  aiQuickFillPlaceholder: string;
+  aiFillFormBtn: string;
+  aiFillingBtn: string;
+  aiSpeakBtn: string;
+  aiStopSpeakBtn: string;
+  aiSpeechUnsupported: string;
+  aiCheckWageBtn: string;
+  aiCheckingWageBtn: string;
+  aiWageLowBadge: string;
+  aiWageFairBadge: string;
+  aiWageHighBadge: string;
+  aiTranslateBtn: string;
+  aiTranslatingBtn: string;
+  aiShowOriginalBtn: string;
+  aiAutoTranslateToggle: string;
+  aiProfileAssistTitle: string;
+  aiProfileAssistPlaceholder: string;
+  aiExtractProfileBtn: string;
+  helperBotTitle: string;
+  helperBotSubtitle: string;
+  helperBotPlaceholder: string;
+  helperQuickQ1: string;
+  helperQuickQ2: string;
+  helperQuickQ3: string;
+  askSafetyHelp: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -231,6 +265,7 @@ const en: TranslationDict = {
   preferredLang: 'Preferred Language',
   skillsLabel: 'Work Skills (comma separated)',
   skillsPlaceholder: 'e.g. Packing, Delivery, Cleaning',
+  preferredCategoryLabel: 'Main Work Category',
   authModalTitle: 'Sign In to KaamSetu',
   authModalSub: 'Choose whether you want work or want to hire local workers.',
   continueWithGoogle: 'Continue with Google (Instant Email Login)',
@@ -253,6 +288,33 @@ const en: TranslationDict = {
   statusOpen: 'Open',
   statusFilled: 'Filled',
   statusClosed: 'Closed',
+  aiQuickFillTitle: 'Quick Fill by Voice or Text',
+  aiQuickFillSub: 'Speak or write in Hindi, English, or local language and review the filled form below.',
+  aiQuickFillPlaceholder: 'e.g. kal subah 3 log chahiye, godown mein saaman utarna, 600 rupaye',
+  aiFillFormBtn: 'Fill Form',
+  aiFillingBtn: 'Filling...',
+  aiSpeakBtn: 'Speak',
+  aiStopSpeakBtn: 'Stop',
+  aiSpeechUnsupported: 'Voice input is not supported in this browser. Please type instead.',
+  aiCheckWageBtn: 'Check Fair Wage',
+  aiCheckingWageBtn: 'Checking...',
+  aiWageLowBadge: 'Unusually low wage warning',
+  aiWageFairBadge: 'Fair local wage',
+  aiWageHighBadge: 'Above average wage',
+  aiTranslateBtn: 'Translate',
+  aiTranslatingBtn: 'Translating...',
+  aiShowOriginalBtn: 'Show Original',
+  aiAutoTranslateToggle: 'Auto-translate jobs',
+  aiProfileAssistTitle: 'Quick Fill Profile by Voice or Text',
+  aiProfileAssistPlaceholder: 'e.g. I do shop loading and parcel delivery in Andheri West, Mumbai',
+  aiExtractProfileBtn: 'Extract Skills & Area',
+  helperBotTitle: 'Help & Safety Guide',
+  helperBotSubtitle: 'Ask simple questions about applying or staying safe with unknown shops.',
+  helperBotPlaceholder: 'Ask a question (e.g. How do I apply? Is this job safe?)',
+  helperQuickQ1: 'How do I apply?',
+  helperQuickQ2: 'Is this job safe?',
+  helperQuickQ3: 'Safety tips for unknown shops',
+  askSafetyHelp: 'Safety Help',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -379,6 +441,7 @@ const hi: TranslationDict = {
   preferredLang: 'पसंदीदा भाषा',
   skillsLabel: 'काम का अनुभव (कॉमा से अलग लिखें)',
   skillsPlaceholder: 'जैसे: पैकिंग, डिलीवरी, सफाई',
+  preferredCategoryLabel: 'मुख्य काम की श्रेणी',
   authModalTitle: 'कामसेतु में लॉग इन करें',
   authModalSub: 'चुनें कि आप काम ढूंढ रहे हैं या काम देना चाहते हैं।',
   continueWithGoogle: 'Google से लॉग इन करें (तुरंत ईमेल लॉग इन)',
@@ -401,6 +464,33 @@ const hi: TranslationDict = {
   statusOpen: 'खुला है',
   statusFilled: 'भर गया',
   statusClosed: 'बंद',
+  aiQuickFillTitle: 'बोलकर या लिखकर फॉर्म भरें',
+  aiQuickFillSub: 'अपनी भाषा में काम बोलें या लिखें—नीचे फॉर्म अपने आप भर जाएगा।',
+  aiQuickFillPlaceholder: 'जैसे: कल सुबह 3 लोग चाहिए, गोदाम में सामान उतारना है, 600 रुपये',
+  aiFillFormBtn: 'फॉर्म भरें',
+  aiFillingBtn: 'भर रहा है...',
+  aiSpeakBtn: 'बोलें',
+  aiStopSpeakBtn: 'रोकें',
+  aiSpeechUnsupported: 'इस ब्राउज़र में आवाज़ से लिखना उपलब्ध नहीं है। कृपया टाइप करें।',
+  aiCheckWageBtn: 'सही मजदूरी जांचें',
+  aiCheckingWageBtn: 'जांच हो रही है...',
+  aiWageLowBadge: 'मजदूरी औसत से कम लग रही है',
+  aiWageFairBadge: 'शहर के हिसाब से सही मजदूरी',
+  aiWageHighBadge: 'औसत से बेहतर मजदूरी',
+  aiTranslateBtn: 'अनुवाद करें',
+  aiTranslatingBtn: 'अनुवाद हो रहा है...',
+  aiShowOriginalBtn: 'मूल भाषा देखें',
+  aiAutoTranslateToggle: 'काम अपने आप अनुवाद करें',
+  aiProfileAssistTitle: 'बोलकर या लिखकर अपनी जानकारी भरें',
+  aiProfileAssistPlaceholder: 'जैसे: मैं अंधेरी मार्केट में पैकिंग और डिलीवरी का काम करता हूँ',
+  aiExtractProfileBtn: 'कौशल और इलाका भरें',
+  helperBotTitle: 'मदद और सुरक्षा गाइड',
+  helperBotSubtitle: 'आवेदन करने या अनजान दुकान की सुरक्षा जांचने के बारे में आसान सवाल पूछें।',
+  helperBotPlaceholder: 'अपना सवाल पूछें (जैसे: आवेदन कैसे करें? क्या यह काम सुरक्षित है?)',
+  helperQuickQ1: 'आवेदन कैसे करें?',
+  helperQuickQ2: 'क्या यह काम सुरक्षित है?',
+  helperQuickQ3: 'अनजान दुकान के लिए सुरक्षा टिप्स',
+  askSafetyHelp: 'सुरक्षा मदद',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -448,6 +538,34 @@ const mr: TranslationDict = {
   chatNow: 'चॅट करा',
   applyNow: 'कामासाठी अर्ज करा',
   publishJobBtn: 'काम प्रसिद्ध करा',
+  preferredCategoryLabel: 'मुख्य कामाचा प्रकार',
+  aiQuickFillTitle: 'बोलून किंवा लिहून फॉर्म भरा',
+  aiQuickFillSub: 'तुमच्या भाषेत काम बोला किंवा लिहा—खालील फॉर्म आपोआप भरेल.',
+  aiQuickFillPlaceholder: 'उदा. उद्या सकाळी ३ माणसे हवीत, गोदामात सामान उतरवायचे, ६०० रुपये',
+  aiFillFormBtn: 'फॉर्म भरा',
+  aiFillingBtn: 'भरत आहे...',
+  aiSpeakBtn: 'बोला',
+  aiStopSpeakBtn: 'थांबा',
+  aiSpeechUnsupported: 'या ब्राउझरमध्ये व्हॉइस इनपुट उपलब्ध नाही. कृपया टाइप करा.',
+  aiCheckWageBtn: 'योग्य मजुरी तपासा',
+  aiCheckingWageBtn: 'तपासत आहे...',
+  aiWageLowBadge: 'नेहमीपेक्षा कमी मजुरीची सूचना',
+  aiWageFairBadge: 'योग्य स्थानिक मजुरी',
+  aiWageHighBadge: 'सरासरीपेक्षा जास्त मजुरी',
+  aiTranslateBtn: 'भाषांतर करा',
+  aiTranslatingBtn: 'भाषांतर होत आहे...',
+  aiShowOriginalBtn: 'मूळ मजकूर पहा',
+  aiAutoTranslateToggle: 'कामे आपोआप भाषांतरित करा',
+  aiProfileAssistTitle: 'बोलून किंवा लिहून माहिती भरा',
+  aiProfileAssistPlaceholder: 'उदा. मी दादर मार्केटमध्ये पॅकिंग आणि डिलिव्हरीचे काम करतो',
+  aiExtractProfileBtn: 'कौशल्ये आणि भाग भरा',
+  helperBotTitle: 'मदत आणि सुरक्षा मार्गदर्शक',
+  helperBotSubtitle: 'अर्ज कसा करावा किंवा नवीन दुकानाची सुरक्षितता कशी तपासावी ते विचारा.',
+  helperBotPlaceholder: 'प्रश्न विचारा (उदा. अर्ज कसा करावा? हे काम सुरक्षित आहे का?)',
+  helperQuickQ1: 'अर्ज कसा करावा?',
+  helperQuickQ2: 'हे काम सुरक्षित आहे का?',
+  helperQuickQ3: 'अनोळखी दुकानासाठी सुरक्षा टिप्स',
+  askSafetyHelp: 'सुरक्षा मदत',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -495,6 +613,34 @@ const bn: TranslationDict = {
   chatNow: 'চ্যাট করুন',
   applyNow: 'কাজের আবেদন করুন',
   publishJobBtn: 'কাজ প্রকাশ করুন',
+  preferredCategoryLabel: 'মূল কাজের ধরন',
+  aiQuickFillTitle: 'বলে বা লিখে ফর্ম পূরণ করুন',
+  aiQuickFillSub: 'আপনার ভাষায় কাজের বিবরণ বলুন বা লিখুন—নিচের ফর্ম নিজেই ভরে যাবে।',
+  aiQuickFillPlaceholder: 'যেমন: কাল সকালে ৩ জন লোক দরকার, গোডাউনে মাল নামানো, ৬০০ টাকা',
+  aiFillFormBtn: 'ফর্ম ভরুন',
+  aiFillingBtn: 'পূরণ হচ্ছে...',
+  aiSpeakBtn: 'বলুন',
+  aiStopSpeakBtn: 'থামুন',
+  aiSpeechUnsupported: 'এই ব্রাউজারে ভয়েস ইনপুট কাজ করছে না। অনুগ্রহ করে টাইপ করুন।',
+  aiCheckWageBtn: 'ন্যায্য মজুরি দেখুন',
+  aiCheckingWageBtn: 'যাচাই হচ্ছে...',
+  aiWageLowBadge: 'মজুরি স্বাভাবিকের চেয়ে কম মনে হচ্ছে',
+  aiWageFairBadge: 'এলাকার হিসেবে ন্যায্য মজুরি',
+  aiWageHighBadge: 'গড়ের চেয়ে বেশি মজুরি',
+  aiTranslateBtn: 'অনুবাদ করুন',
+  aiTranslatingBtn: 'অনুবাদ হচ্ছে...',
+  aiShowOriginalBtn: 'মূল ভাষা দেখুন',
+  aiAutoTranslateToggle: 'কাজগুলো নিজেই অনুবাদ করুন',
+  aiProfileAssistTitle: 'বলে বা লিখে প্রোফাইল ভরুন',
+  aiProfileAssistPlaceholder: 'যেমন: আমি গড়িয়াহাট এলাকায় প্যাকিং ও ডেলিভারির কাজ করি',
+  aiExtractProfileBtn: 'দক্ষতা ও এলাকা ভরুন',
+  helperBotTitle: 'সহায়তা ও নিরাপত্তা গাইড',
+  helperBotSubtitle: 'কীভাবে আবেদন করবেন বা অচেনা দোকানে নিরাপদ থাকবেন তা জিজ্ঞাসা করুন।',
+  helperBotPlaceholder: 'প্রশ্ন লিখুন (যেমন: কীভাবে আবেদন করব? কাজটি কি নিরাপদ?)',
+  helperQuickQ1: 'কীভাবে আবেদন করব?',
+  helperQuickQ2: 'এই কাজটি কি নিরাপদ?',
+  helperQuickQ3: 'অচেনা দোকানের জন্য নিরাপত্তা টিপস',
+  askSafetyHelp: 'নিরাপত্তা সহায়তা',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -542,6 +688,34 @@ const ta: TranslationDict = {
   chatNow: 'சாட் செய்யவும்',
   applyNow: 'விண்ணப்பிக்கவும்',
   publishJobBtn: 'வேலையை வெளியிடு',
+  preferredCategoryLabel: 'முக்கிய வேலை வகை',
+  aiQuickFillTitle: 'பேசி அல்லது தட்டச்சு செய்து நிரப்பவும்',
+  aiQuickFillSub: 'உங்கள் மொழியில் வேலையைப் பேசுங்கள் அல்லது எழுதுங்கள்—படிவம் தானாக நிரம்பும்.',
+  aiQuickFillPlaceholder: 'எ.கா: நாளை காலை 3 பேர் தேவை, குடோனில் சரக்கு இறக்க, 600 ரூபாய்',
+  aiFillFormBtn: 'படிவத்தை நிரப்பு',
+  aiFillingBtn: 'நிரப்புகிறது...',
+  aiSpeakBtn: 'பேசு',
+  aiStopSpeakBtn: 'நிறுத்து',
+  aiSpeechUnsupported: 'இந்த உலாவியில் குரல் உள்ளீடு இல்லை. தயவுசெய்து தட்டச்சு செய்யவும்.',
+  aiCheckWageBtn: 'நியாயமான ஊதியம் சரிபார்',
+  aiCheckingWageBtn: 'சரிபார்க்கிறது...',
+  aiWageLowBadge: 'சராசரியை விடக் குறைவான ஊதியம்',
+  aiWageFairBadge: 'நியாயமான உள்ளூர் ஊதியம்',
+  aiWageHighBadge: 'சராசரியை விட அதிக ஊதியம்',
+  aiTranslateBtn: 'மொழிபெயர்',
+  aiTranslatingBtn: 'மொழிபெயர்க்கிறது...',
+  aiShowOriginalBtn: 'அசலைக் காட்டு',
+  aiAutoTranslateToggle: 'வேலைகளைத் தானாக மொழிபெயர்',
+  aiProfileAssistTitle: 'பேசி அல்லது எழுதி சுயவிவரத்தை நிரப்பவும்',
+  aiProfileAssistPlaceholder: 'எ.கா: நான் தி.நகர் பகுதியில் பேக்கிங் மற்றும் டெலிவரி வேலை செய்கிறேன்',
+  aiExtractProfileBtn: 'திறன் & பகுதியை நிரப்பு',
+  helperBotTitle: 'உதவி மற்றும் பாதுகாப்பு வழிகாட்டி',
+  helperBotSubtitle: 'விண்ணப்பிப்பது அல்லது புதிய கடைகளின் பாதுகாப்பு பற்றி எளிய கேள்விகள் கேட்கவும்.',
+  helperBotPlaceholder: 'கேள்வி கேளுங்கள் (எ.கா: எப்படி விண்ணப்பிப்பது? இது பாதுகாப்பானதா?)',
+  helperQuickQ1: 'எப்படி விண்ணப்பிப்பது?',
+  helperQuickQ2: 'இந்த வேலை பாதுகாப்பானதா?',
+  helperQuickQ3: 'தெரியாத கடைகளுக்கான பாதுகாப்பு குறிப்புகள்',
+  askSafetyHelp: 'பாதுகாப்பு உதவி',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',
