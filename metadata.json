@@ -1,0 +1,8 @@
+{
+  "name": "KaamSetu — Local City Daily Work & Shop Helper Bridge",
+  "description": "Connect daily-wage workers and local city shopkeepers with clear wages, flexible today/tomorrow/festival dates, phone call & direct chat, and multi-language support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

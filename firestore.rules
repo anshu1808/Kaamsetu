@@ -1,0 +1,351 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        ('phone_number' in request.auth.token && request.auth.token.phone_number != null)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'city', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['worker', 'shopper']
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 60
+        && (!('area' in data) || (data.area is string && data.area.size() <= 80))
+        && data.preferredLanguage in ['en', 'hi', 'mr', 'bn', 'ta']
+        && (!('skills' in data) || (
+          data.skills is list
+          && data.skills.size() <= 8
+          && (data.skills.size() == 0 || (data.skills[0] is string && data.skills[0].size() <= 40))
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 20
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll([
+          'employerId', 'employerName', 'shopName', 'title', 'description',
+          'category', 'wageAmount', 'wageType', 'scheduleType', 'workDate',
+          'shiftHours', 'city', 'area', 'workersNeeded', 'showPhone',
+          'contactPhone', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'employerId', 'employerName', 'shopName', 'title', 'description',
+          'category', 'wageAmount', 'wageType', 'scheduleType', 'workDate',
+          'shiftHours', 'city', 'area', 'workersNeeded', 'showPhone',
+          'contactPhone', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.employerId is string && isValidId(data.employerId)
+        && data.employerName is string && data.employerName.size() >= 1 && data.employerName.size() <= 80
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 100
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1000
+        && data.category in ['shop_helper', 'loading', 'delivery', 'cleaning', 'festival_staff', 'sales', 'packaging', 'kitchen', 'security', 'other']
+        && data.wageAmount is number && data.wageAmount > 0 && data.wageAmount <= 500000
+        && data.wageType in ['daily', 'hourly', 'monthly', 'festival']
+        && data.scheduleType in ['today', 'tomorrow', 'day_after', 'specific_date']
+        && data.workDate is string && data.workDate.size() == 10 && data.workDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.shiftHours is string && data.shiftHours.size() >= 1 && data.shiftHours.size() <= 60
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.workersNeeded is int && data.workersNeeded >= 1 && data.workersNeeded <= 50
+        && data.showPhone is bool
+        && data.contactPhone is string && data.contactPhone.size() <= 20
+        && (!data.showPhone || data.contactPhone.size() >= 7)
+        && data.status in ['open', 'filled', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'jobId', 'jobTitle', 'employerId', 'employerName',
+          'workerId', 'workerName', 'workerPhone', 'workerNote',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'jobId', 'jobTitle', 'employerId', 'employerName',
+          'workerId', 'workerName', 'workerPhone', 'workerNote',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.jobId is string && isValidId(data.jobId)
+        && data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 100
+        && data.employerId is string && isValidId(data.employerId)
+        && data.employerName is string && data.employerName.size() >= 1 && data.employerName.size() <= 80
+        && data.workerId is string && isValidId(data.workerId)
+        && data.workerName is string && data.workerName.size() >= 1 && data.workerName.size() <= 80
+        && data.workerPhone is string && data.workerPhone.size() <= 20
+        && data.workerNote is string && data.workerNote.size() <= 400
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll([
+          'jobId', 'jobTitle', 'employerId', 'employerName',
+          'workerId', 'workerName', 'lastMessage', 'lastSenderId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'jobId', 'jobTitle', 'employerId', 'employerName',
+          'workerId', 'workerName', 'lastMessage', 'lastSenderId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.jobId is string && isValidId(data.jobId)
+        && data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 100
+        && data.employerId is string && isValidId(data.employerId)
+        && data.employerName is string && data.employerName.size() >= 1 && data.employerName.size() <= 80
+        && data.workerId is string && isValidId(data.workerId)
+        && data.workerName is string && data.workerName.size() >= 1 && data.workerName.size() <= 80
+        && data.lastMessage is string && data.lastMessage.size() <= 300
+        && data.lastSenderId is string && isValidId(data.lastSenderId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
+        && data.senderId is string && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPublic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /private/info {
+        allow get: if isOwner(userId) && isValidId(userId);
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    match /jobs/{jobId} {
+      allow get: if isSignedIn() && isValidId(jobId) && (resource == null || existing().status == 'open' || existing().employerId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.status == 'open' || resource.data.employerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && incoming().employerId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && existing().employerId == request.auth.uid
+        && incoming().employerId == existing().employerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status != 'closed'
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'employerName', 'shopName', 'title', 'description', 'category',
+            'wageAmount', 'wageType', 'scheduleType', 'workDate', 'shiftHours',
+            'city', 'area', 'workersNeeded', 'showPhone', 'contactPhone', 'updatedAt'
+          ])
+          ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().status in ['open', 'filled', 'closed']
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(jobId)
+        && existing().employerId == request.auth.uid;
+    }
+
+    match /applications/{applicationId} {
+      allow get: if isSignedIn() && isValidId(applicationId)
+        && (resource == null || existing().workerId == request.auth.uid || existing().employerId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.workerId == request.auth.uid || resource.data.employerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && incoming().workerId == request.auth.uid
+        && incoming().workerId != incoming().employerId
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/jobs/$(incoming().jobId))
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.employerId == incoming().employerId
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.status == 'open';
+
+      allow update: if isVerifiedUser()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && incoming().jobId == existing().jobId
+        && incoming().employerId == existing().employerId
+        && incoming().workerId == existing().workerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && (
+          (
+            existing().employerId == request.auth.uid
+            && incoming().status in ['accepted', 'declined']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          (
+            existing().workerId == request.auth.uid
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['workerPhone', 'workerNote', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(applicationId)
+        && existing().workerId == request.auth.uid;
+    }
+
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId)
+        && (resource == null || existing().workerId == request.auth.uid || existing().employerId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.workerId == request.auth.uid || resource.data.employerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(chatId)
+        && isValidChatThread(incoming())
+        && (incoming().workerId == request.auth.uid || incoming().employerId == request.auth.uid)
+        && incoming().workerId != incoming().employerId
+        && incoming().lastSenderId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/jobs/$(incoming().jobId))
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.employerId == incoming().employerId;
+
+      allow update: if isVerifiedUser()
+        && isValidId(chatId)
+        && isValidChatThread(incoming())
+        && (existing().workerId == request.auth.uid || existing().employerId == request.auth.uid)
+        && incoming().jobId == existing().jobId
+        && incoming().employerId == existing().employerId
+        && incoming().workerId == existing().workerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastSenderId == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/chats/$(chatId))
+          && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.workerId == request.auth.uid
+            || get(/databases/$(database)/documents/chats/$(chatId)).data.employerId == request.auth.uid
+          );
+
+        allow list: if isSignedIn()
+          && isValidId(chatId)
+          && exists(/databases/$(database)/documents/chats/$(chatId))
+          && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.workerId == request.auth.uid
+            || get(/databases/$(database)/documents/chats/$(chatId)).data.employerId == request.auth.uid
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/chats/$(chatId))
+          && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.workerId == request.auth.uid
+            || get(/databases/$(database)/documents/chats/$(chatId)).data.employerId == request.auth.uid
+          );
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
