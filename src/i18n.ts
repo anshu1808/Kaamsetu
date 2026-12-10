@@ -158,6 +158,30 @@ export interface TranslationDict {
   helperQuickQ2: string;
   helperQuickQ3: string;
   askSafetyHelp: string;
+  // Step 1 Location features
+  workLocationTitle: string;
+  workLocationSub: string;
+  useMyLocationBtn: string;
+  locatingBtn: string;
+  searchAddressPlaceholder: string;
+  findOnMapBtn: string;
+  dragPinHint: string;
+  locationRequiredErr: string;
+  nearMeTitle: string;
+  useLiveLocationBtn: string;
+  showAllJobsBtn: string;
+  radiusKm: string;
+  listViewBtn: string;
+  mapViewBtn: string;
+  kmAway: string;
+  getDirectionsBtn: string;
+  locationNotSet: string;
+  manualAreaFallback: string;
+  setAreaBtn: string;
+  gpsDeniedMsg: string;
+  gpsUnavailableMsg: string;
+  noWorkWithinRadius: string;
+  widenRadiusBtn: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -315,6 +339,29 @@ const en: TranslationDict = {
   helperQuickQ2: 'Is this job safe?',
   helperQuickQ3: 'Safety tips for unknown shops',
   askSafetyHelp: 'Safety Help',
+  workLocationTitle: 'Work Location (Required)',
+  workLocationSub: 'Set the exact shop or work spot so nearby workers can find you.',
+  useMyLocationBtn: 'Use my current location',
+  locatingBtn: 'Finding location...',
+  searchAddressPlaceholder: 'Type market, street, or city (e.g. Lajpat Nagar, Delhi)',
+  findOnMapBtn: 'Find on Map',
+  dragPinHint: 'Tap or drag the pin on the map to adjust the exact work spot.',
+  locationRequiredErr: 'Please set the work location on the map before publishing.',
+  nearMeTitle: 'Near me',
+  useLiveLocationBtn: 'Use my live location',
+  showAllJobsBtn: 'Show all',
+  radiusKm: 'km',
+  listViewBtn: 'List',
+  mapViewBtn: 'Map',
+  kmAway: 'km away',
+  getDirectionsBtn: 'Get directions',
+  locationNotSet: 'Location not set',
+  manualAreaFallback: 'Enter your area or city to see nearby work',
+  setAreaBtn: 'Set Area',
+  gpsDeniedMsg: 'Location permission was denied. Enter your area below or tap Show all.',
+  gpsUnavailableMsg: 'Could not read GPS location. Enter your area below or tap Show all.',
+  noWorkWithinRadius: 'No open work within {radius} km.',
+  widenRadiusBtn: 'Try {nextRadius} km',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -491,6 +538,29 @@ const hi: TranslationDict = {
   helperQuickQ2: 'क्या यह काम सुरक्षित है?',
   helperQuickQ3: 'अनजान दुकान के लिए सुरक्षा टिप्स',
   askSafetyHelp: 'सुरक्षा मदद',
+  workLocationTitle: 'काम की जगह (ज़रूरी)',
+  workLocationSub: 'दुकान या काम की सही जगह चुनें ताकि पास के कामगार आपको ढूंढ सकें।',
+  useMyLocationBtn: 'मेरी अभी की जगह चुनें',
+  locatingBtn: 'जगह ढूंढी जा रही है...',
+  searchAddressPlaceholder: 'बाज़ार, गली या शहर लिखें (जैसे: लाजपत नगर, दिल्ली)',
+  findOnMapBtn: 'नक्शे पर खोजें',
+  dragPinHint: 'सही जगह सेट करने के लिए नक्शे पर टैप करें या पिन खिसकाएं।',
+  locationRequiredErr: 'पोस्ट करने से पहले कृपया नक्शे पर काम की जगह चुनें।',
+  nearMeTitle: 'मेरे पास',
+  useLiveLocationBtn: 'मेरी लाइव लोकेशन इस्तेमाल करें',
+  showAllJobsBtn: 'सभी दिखाएं',
+  radiusKm: 'किमी',
+  listViewBtn: 'सूची',
+  mapViewBtn: 'नक्शा',
+  kmAway: 'किमी दूर',
+  getDirectionsBtn: 'रास्ता देखें',
+  locationNotSet: 'स्थान दर्ज नहीं है',
+  manualAreaFallback: 'पास का काम देखने के लिए अपना इलाका या शहर लिखें',
+  setAreaBtn: 'इलाका सेट करें',
+  gpsDeniedMsg: 'लोकेशन की अनुमति नहीं मिली। नीचे अपना इलाका लिखें या "सभी दिखाएं" चुनें।',
+  gpsUnavailableMsg: 'GPS लोकेशन नहीं मिल सकी। नीचे अपना इलाका लिखें या "सभी दिखाएं" चुनें।',
+  noWorkWithinRadius: '{radius} किमी के अंदर कोई खुला काम नहीं मिला।',
+  widenRadiusBtn: '{nextRadius} किमी में देखें',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -566,6 +636,29 @@ const mr: TranslationDict = {
   helperQuickQ2: 'हे काम सुरक्षित आहे का?',
   helperQuickQ3: 'अनोळखी दुकानासाठी सुरक्षा टिप्स',
   askSafetyHelp: 'सुरक्षा मदत',
+  workLocationTitle: 'कामाचे ठिकाण (आवश्यक)',
+  workLocationSub: 'जवळच्या कामगारांना शोधण्यासाठी दुकानाचे किंवा कामाचे अचूक ठिकाण निवडा.',
+  useMyLocationBtn: 'माझे सध्याचे ठिकाण वापरा',
+  locatingBtn: 'ठिकाण शोधत आहे...',
+  searchAddressPlaceholder: 'बाजार, रस्ता किंवा शहर लिहा (उदा. दादर, मुंबई)',
+  findOnMapBtn: 'नकाशावर शोधा',
+  dragPinHint: 'अचूक ठिकाणासाठी नकाशावर टॅप करा किंवा पिन सरकवा.',
+  locationRequiredErr: 'प्रसिद्ध करण्यापूर्वी नकाशावर कामाचे ठिकाण निवडा.',
+  nearMeTitle: 'माझ्या जवळ',
+  useLiveLocationBtn: 'माझे थेट लोकेशन वापरा',
+  showAllJobsBtn: 'सर्व दाखवा',
+  radiusKm: 'किमी',
+  listViewBtn: 'यादी',
+  mapViewBtn: 'नकाशा',
+  kmAway: 'किमी दूर',
+  getDirectionsBtn: 'दिशा पहा',
+  locationNotSet: 'ठिकाण दिलेले नाही',
+  manualAreaFallback: 'जवळचे काम पाहण्यासाठी तुमचा भाग किंवा शहर लिहा',
+  setAreaBtn: 'भाग निवडा',
+  gpsDeniedMsg: 'लोकेशन परवानगी नाकारली आहे. खाली भाग लिहा किंवा सर्व दाखवा निवडा.',
+  gpsUnavailableMsg: 'GPS लोकेशन मिळाले नाही. खाली भाग लिहा किंवा सर्व दाखवा निवडा.',
+  noWorkWithinRadius: '{radius} किमी मध्ये कोणतेही काम सापडले नाही.',
+  widenRadiusBtn: '{nextRadius} किमी पहा',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -641,6 +734,29 @@ const bn: TranslationDict = {
   helperQuickQ2: 'এই কাজটি কি নিরাপদ?',
   helperQuickQ3: 'অচেনা দোকানের জন্য নিরাপত্তা টিপস',
   askSafetyHelp: 'নিরাপত্তা সহায়তা',
+  workLocationTitle: 'কাজের স্থান (আবশ্যিক)',
+  workLocationSub: 'কাছের কর্মীরা যাতে সহজে খুঁজে পান, তার জন্য দোকান বা কাজের সঠিক স্থান দিন।',
+  useMyLocationBtn: 'আমার বর্তমান অবস্থান ব্যবহার করুন',
+  locatingBtn: 'অবস্থান খোঁজা হচ্ছে...',
+  searchAddressPlaceholder: 'বাজার, রাস্তা বা শহর লিখুন (যেমন: গড়িয়াহাট, কলকাতা)',
+  findOnMapBtn: 'মানচিত্রে খুঁজুন',
+  dragPinHint: 'সঠিক স্থান ঠিক করতে মানচিত্রে ট্যাপ করুন বা পিন সরান।',
+  locationRequiredErr: 'প্রকাশ করার আগে অনুগ্রহ করে মানচিত্রে কাজের স্থান নির্বাচন করুন।',
+  nearMeTitle: 'আমার কাছে',
+  useLiveLocationBtn: 'আমার লাইভ লোকেশন ব্যবহার করুন',
+  showAllJobsBtn: 'সব দেখুন',
+  radiusKm: 'কিমি',
+  listViewBtn: 'তালিকা',
+  mapViewBtn: 'মানচিত্র',
+  kmAway: 'কিমি দূরে',
+  getDirectionsBtn: 'দিকনির্দেশ দেখুন',
+  locationNotSet: 'অবস্থান দেওয়া নেই',
+  manualAreaFallback: 'কাছের কাজ দেখতে আপনার এলাকা বা শহর লিখুন',
+  setAreaBtn: 'এলাকা সেট করুন',
+  gpsDeniedMsg: 'লোকেশন অনুমতি দেওয়া হয়নি। নিচে এলাকা লিখুন বা সব দেখুন চাপুন।',
+  gpsUnavailableMsg: 'GPS লোকেশন পাওয়া যায়নি। নিচে এলাকা লিখুন বা সব দেখুন চাপুন।',
+  noWorkWithinRadius: '{radius} কিমির মধ্যে কোনো খোলা কাজ পাওয়া যায়নি।',
+  widenRadiusBtn: '{nextRadius} কিমি দেখুন',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -716,6 +832,29 @@ const ta: TranslationDict = {
   helperQuickQ2: 'இந்த வேலை பாதுகாப்பானதா?',
   helperQuickQ3: 'தெரியாத கடைகளுக்கான பாதுகாப்பு குறிப்புகள்',
   askSafetyHelp: 'பாதுகாப்பு உதவி',
+  workLocationTitle: 'வேலை இடம் (கட்டாயம்)',
+  workLocationSub: 'அருகிலுள்ள தொழிலாளர்கள் உங்களைக் கண்டறிய கடை அல்லது வேலை இடத்தை அமைக்கவும்.',
+  useMyLocationBtn: 'என் தற்போதைய இடத்தைப் பயன்படுத்து',
+  locatingBtn: 'இடம் தேடப்படுகிறது...',
+  searchAddressPlaceholder: 'சந்தை, தெரு அல்லது நகரம் எழுதவும் (எ.கா: தி.நகர், சென்னை)',
+  findOnMapBtn: 'வரைபடத்தில் தேடு',
+  dragPinHint: 'சரியான இடத்தை அமைக்க வரைபடத்தில் தட்டவும் அல்லது பின்னை நகர்த்தவும்.',
+  locationRequiredErr: 'வெளியிடுவதற்கு முன் வரைபடத்தில் வேலை இடத்தைத் தேர்ந்தெடுக்கவும்.',
+  nearMeTitle: 'என் அருகில்',
+  useLiveLocationBtn: 'என் நேரலை இடத்தைப் பயன்படுத்து',
+  showAllJobsBtn: 'அனைத்தும் காட்டு',
+  radiusKm: 'கி.மீ',
+  listViewBtn: 'பட்டியல்',
+  mapViewBtn: 'வரைபடம்',
+  kmAway: 'கி.மீ தூரம்',
+  getDirectionsBtn: 'வழி காட்டு',
+  locationNotSet: 'இடம் அமைக்கப்படவில்லை',
+  manualAreaFallback: 'அருகிலுள்ள வேலைகளைப் பார்க்க உங்கள் பகுதியை உள்ளிடவும்',
+  setAreaBtn: 'பகுதியை அமை',
+  gpsDeniedMsg: 'இட அனுமதி மறுக்கப்பட்டது. கீழே பகுதியை உள்ளிடவும் அல்லது அனைத்தும் காட்டு என்பதைத் தட்டவும்.',
+  gpsUnavailableMsg: 'GPS இடத்தைப் பெற முடியவில்லை. கீழே பகுதியை உள்ளிடவும் அல்லது அனைத்தும் காட்டு என்பதைத் தட்டவும்.',
+  noWorkWithinRadius: '{radius} கி.மீ சுற்றளவில் வேலை எதுவும் இல்லை.',
+  widenRadiusBtn: '{nextRadius} கி.மீ முயற்சி',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',

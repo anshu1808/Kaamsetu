@@ -1,9 +1,24 @@
 import { useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { AlertTriangle, CheckCircle2, Phone, ShieldCheck, Wand2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Crosshair,
+  MapPin,
+  Phone,
+  Search,
+  ShieldCheck,
+  Wand2,
+} from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
-import { aiGetWageHint, aiParseJob, FairWageHint } from '../services/aiClient';
+import {
+  aiGetWageHint,
+  aiParseJob,
+  FairWageHint,
+  geocodeAddressClient,
+  reverseGeocodeClient,
+} from '../services/aiClient';
 import {
   BLUEPRINT_LIMITS,
   JobCategory,
@@ -19,6 +34,8 @@ import {
   resolveScheduleDate,
   sanitizeText,
 } from '../utils/dates';
+import { encodeGeohash } from '../utils/geo';
+import { LocationPickerMap } from './LocationPickerMap';
 import { VoiceMicButton } from './VoiceMicButton';
 
 interface PostJobFormProps {
@@ -71,6 +88,15 @@ export function PostJobForm({
   const [showPhone, setShowPhone] = useState(true);
   const [contactPhone, setContactPhone] = useState(defaultPhone);
 
+  // Location Picker state (required for new jobs)
+  const [lat, setLat] = useState<number | null>(null);
+  const [lng, setLng] = useState<number | null>(null);
+  const [geohash, setGeohash] = useState('');
+  const [locationLabel, setLocationLabel] = useState('');
+  const [addressQuery, setAddressQuery] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
   const [wageHint, setWageHint] = useState<FairWageHint | null>(null);
   const [checkingWage, setCheckingWage] = useState(false);
   const [wageHintError, setWageHintError] = useState<string | null>(null);
@@ -79,6 +105,70 @@ export function PostJobForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const resolvedDate = resolveScheduleDate(scheduleType, customDate);
+
+  const applyCoordinates = async (
+    nextLat: number,
+    nextLng: number,
+    knownLabel?: string
+  ) => {
+    setLocationError(null);
+    setLat(nextLat);
+    setLng(nextLng);
+    setGeohash(encodeGeohash(nextLat, nextLng));
+
+    if (knownLabel) {
+      setLocationLabel(sanitizeText(knownLabel, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX));
+      return;
+    }
+
+    setLocationLabel(`${nextLat.toFixed(4)}, ${nextLng.toFixed(4)}`);
+    try {
+      const res = await reverseGeocodeClient(nextLat, nextLng);
+      if (res.label) {
+        setLocationLabel(sanitizeText(res.label, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX));
+      }
+    } catch {
+      // Keep coordinate label fallback
+    }
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError(t.gpsUnavailableMsg);
+      return;
+    }
+    setLocationError(null);
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        await applyCoordinates(
+          Number(pos.coords.latitude.toFixed(6)),
+          Number(pos.coords.longitude.toFixed(6))
+        );
+        setLocating(false);
+      },
+      (err) => {
+        setLocating(false);
+        setLocationError(err.code === err.PERMISSION_DENIED ? t.gpsDeniedMsg : t.gpsUnavailableMsg);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleGeocodeAddress = async () => {
+    const q = addressQuery.trim();
+    if (q.length < 2) return;
+    setLocationError(null);
+    setLocating(true);
+    try {
+      const res = await geocodeAddressClient(q);
+      await applyCoordinates(res.lat, res.lng, res.label);
+    } catch (err: unknown) {
+      setLocationError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const handleAiQuickFill = async () => {
     const text = aiPromptText.trim();
@@ -109,6 +199,15 @@ export function PostJobForm({
       if (parsed.area) setArea(parsed.area);
       setWorkersNeeded(String(parsed.workersNeeded));
       setWageHint(null);
+
+      // Auto-drop pin if server auto-geocoded the extracted area/city
+      if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+        await applyCoordinates(
+          parsed.lat,
+          parsed.lng,
+          parsed.locationLabel || `${parsed.area}, ${parsed.city}`
+        );
+      }
     } catch (err: unknown) {
       setAiError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -153,6 +252,10 @@ export function PostJobForm({
     const cleanPhone = showPhone
       ? sanitizeText(contactPhone, BLUEPRINT_LIMITS.PHONE_MAX)
       : '';
+    const cleanLocationLabel = sanitizeText(
+      locationLabel || `${cleanArea}, ${cleanCity}`,
+      BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
+    );
 
     const parsedWage = Number(wageAmount);
     const parsedWorkers = parseInt(workersNeeded, 10);
@@ -181,6 +284,15 @@ export function PostJobForm({
       setErrorMsg('Please enter both city and local market/area.');
       return;
     }
+    if (
+      lat === null ||
+      lng === null ||
+      geohash.length < BLUEPRINT_LIMITS.GEOHASH_MIN ||
+      cleanLocationLabel.length < 2
+    ) {
+      setErrorMsg(t.locationRequiredErr);
+      return;
+    }
     if (showPhone && cleanPhone.length < BLUEPRINT_LIMITS.PHONE_MIN_WHEN_SHOWN) {
       setErrorMsg('Enter a valid contact phone number, or switch off phone sharing to use Chat only.');
       return;
@@ -204,6 +316,10 @@ export function PostJobForm({
           shiftHours: cleanShift,
           city: cleanCity,
           area: cleanArea,
+          lat,
+          lng,
+          geohash,
+          locationLabel: cleanLocationLabel,
           workersNeeded: parsedWorkers,
           showPhone,
           contactPhone: cleanPhone,
@@ -448,9 +564,7 @@ export function PostJobForm({
               </div>
             )}
 
-            {wageHintError && (
-              <p className="text-xs text-red-700">{wageHintError}</p>
-            )}
+            {wageHintError && <p className="text-xs text-red-700">{wageHintError}</p>}
           </div>
 
           {/* Shift & Workers Needed */}
@@ -482,7 +596,7 @@ export function PostJobForm({
             </label>
           </div>
 
-          {/* Location */}
+          {/* City & Market Area */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block">
               <span className="text-xs font-semibold text-slate-700">{t.cityField}</span>
@@ -511,6 +625,80 @@ export function PostJobForm({
                 className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </label>
+          </div>
+
+          {/* Work Location Section (3 Options: GPS, Draggable Map Pin, Address Search) */}
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">{t.workLocationTitle}</h3>
+                <p className="text-xs text-slate-600">{t.workLocationSub}</p>
+              </div>
+              <button
+                type="button"
+                disabled={locating}
+                onClick={handleUseCurrentLocation}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <Crosshair className="w-4 h-4 shrink-0" />
+                <span>{locating ? t.locatingBtn : t.useMyLocationBtn}</span>
+              </button>
+            </div>
+
+            {/* Option (c): Address Search & Geocode */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={addressQuery}
+                  onChange={(e) => setAddressQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleGeocodeAddress();
+                    }
+                  }}
+                  placeholder={t.searchAddressPlaceholder}
+                  className="w-full pl-9 pr-3 py-2.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={locating || addressQuery.trim().length < 2}
+                onClick={handleGeocodeAddress}
+                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                {t.findOnMapBtn}
+              </button>
+            </div>
+
+            {/* Option (b): Interactive Leaflet Map */}
+            <LocationPickerMap
+              lat={lat}
+              lng={lng}
+              onChange={(nextLat, nextLng) => applyCoordinates(nextLat, nextLng)}
+            />
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-slate-700 min-w-0">
+                <MapPin className="w-4 h-4 text-teal-700 shrink-0" />
+                {locationLabel ? (
+                  <span className="font-medium truncate">{locationLabel}</span>
+                ) : (
+                  <span className="text-slate-500">{t.dragPinHint}</span>
+                )}
+              </div>
+              {lat !== null && lng !== null && (
+                <span className="font-mono-num text-slate-500 whitespace-nowrap shrink-0">
+                  {lat.toFixed(4)}, {lng.toFixed(4)}
+                </span>
+              )}
+            </div>
+
+            {locationError && (
+              <p className="text-xs text-red-700">{locationError}</p>
+            )}
           </div>
 
           {/* Description */}

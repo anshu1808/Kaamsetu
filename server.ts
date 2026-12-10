@@ -185,6 +185,122 @@ function computeLocalDate(offsetDays = 0): string {
   return `${y}-${m}-${day}`;
 }
 
+interface GeoPointResult {
+  lat: number;
+  lng: number;
+  label: string;
+}
+
+const geocodeCache = new Map<string, GeoPointResult | null>();
+
+async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> {
+  const q = rawQuery.trim().slice(0, 200);
+  if (q.length < 2) return null;
+  const cacheKey = q.toLowerCase();
+  if (geocodeCache.has(cacheKey)) {
+    return geocodeCache.get(cacheKey) || null;
+  }
+
+  const runSearch = async (countryBias: boolean): Promise<GeoPointResult | null> => {
+    const params = new URLSearchParams({
+      format: 'jsonv2',
+      limit: '1',
+      q,
+    });
+    if (countryBias) params.set('countrycodes', 'in');
+
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+      headers: {
+        'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
+        'Accept-Language': 'en',
+      },
+    });
+    if (!res.ok) return null;
+    const arr = (await res.json()) as Array<{
+      lat?: string;
+      lon?: string;
+      display_name?: string;
+    }>;
+    if (!arr || arr.length === 0) return null;
+    const item = arr[0];
+    const lat = Number(item.lat);
+    const lng = Number(item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const shortLabel = (item.display_name || q)
+      .split(',')
+      .slice(0, 3)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
+    return { lat, lng, label: shortLabel || q.slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX) };
+  };
+
+  try {
+    let found = await runSearch(true);
+    if (!found) {
+      found = await runSearch(false);
+    }
+    geocodeCache.set(cacheKey, found);
+    return found;
+  } catch {
+    return null;
+  }
+}
+
+async function reverseGeocodePoint(lat: number, lng: number): Promise<string> {
+  try {
+    const params = new URLSearchParams({
+      format: 'jsonv2',
+      lat: String(lat),
+      lon: String(lng),
+      zoom: '16',
+    });
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`, {
+      headers: {
+        'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
+        'Accept-Language': 'en',
+      },
+    });
+    if (!res.ok) {
+      return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    }
+    const data = (await res.json()) as {
+      display_name?: string;
+      address?: {
+        suburb?: string;
+        neighbourhood?: string;
+        road?: string;
+        city?: string;
+        town?: string;
+        village?: string;
+        state_district?: string;
+      };
+    };
+    const addr = data.address;
+    if (addr) {
+      const parts = [
+        addr.neighbourhood || addr.suburb || addr.road,
+        addr.city || addr.town || addr.village || addr.state_district,
+      ].filter(Boolean);
+      if (parts.length > 0) {
+        return parts.join(', ').slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
+      }
+    }
+    if (data.display_name) {
+      return data.display_name
+        .split(',')
+        .slice(0, 3)
+        .map((s) => s.trim())
+        .join(', ')
+        .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
+    }
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  } catch {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  }
+}
+
 function handleGeminiError(err: unknown, res: Response): void {
   const msg = err instanceof Error ? err.message : String(err);
   console.error('Gemini API error:', msg);
@@ -314,6 +430,15 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
         ? String(parsed.workDate)
         : todayDate;
 
+      const city = clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX, defaultCity || 'Mumbai');
+      const area = clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX, 'Main Market');
+
+      // Auto-geocode extracted area + city so the pin drops on the map automatically
+      let geo = await geocodeAddress(`${area}, ${city}`);
+      if (!geo && city) {
+        geo = await geocodeAddress(city);
+      }
+
       const result = {
         title: clampString(parsed.title, BLUEPRINT_LIMITS.JOB_TITLE_MAX, 'Local Shop Helper'),
         shopName: clampString(parsed.shopName, BLUEPRINT_LIMITS.SHOP_NAME_MAX, 'Local Shop'),
@@ -332,9 +457,12 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
           BLUEPRINT_LIMITS.SHIFT_HOURS_MAX,
           '9:00 AM - 6:00 PM'
         ),
-        city: clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX, defaultCity || 'Mumbai'),
-        area: clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX, 'Main Market'),
+        city,
+        area,
         workersNeeded,
+        lat: geo?.lat,
+        lng: geo?.lng,
+        locationLabel: geo?.label,
       };
 
       res.json({ job: result });
@@ -342,6 +470,45 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
       handleGeminiError(err, res);
     }
   });
+
+  // Server-side Geocoding & Reverse Geocoding
+  app.post('/api/geocode', requireAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
+    const q = clampString(req.body?.query, 200);
+    if (q.length < 2) {
+      res.status(400).json({ error: 'Please enter a valid area, market, or address.' });
+      return;
+    }
+    const geo = await geocodeAddress(q);
+    if (!geo) {
+      res.status(404).json({
+        error: 'Could not find that address on the map. Try adding the city name or drag the pin directly.',
+      });
+      return;
+    }
+    res.json(geo);
+  });
+
+  app.post(
+    '/api/reverse-geocode',
+    requireAuthAndRateLimit,
+    async (req: AuthedRequest, res: Response) => {
+      const lat = Number(req.body?.lat);
+      const lng = Number(req.body?.lng);
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        res.status(400).json({ error: 'Invalid coordinates.' });
+        return;
+      }
+      const label = await reverseGeocodePoint(lat, lng);
+      res.json({ label });
+    }
+  );
 
   // 2. Voice/Text -> Worker Profile Extraction
   app.post(

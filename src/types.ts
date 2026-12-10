@@ -25,6 +25,7 @@ export type ApplicationStatus = 'pending' | 'accepted' | 'declined';
 export const BLUEPRINT_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   DATE_PATTERN: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
+  GEOHASH_PATTERN: /^[0-9a-z]+$/,
   DISPLAY_NAME_MAX: 80,
   CITY_MAX: 60,
   AREA_MAX: 80,
@@ -39,6 +40,9 @@ export const BLUEPRINT_LIMITS = {
   JOB_DESC_MIN: 10,
   JOB_DESC_MAX: 1000,
   SHIFT_HOURS_MAX: 60,
+  LOCATION_LABEL_MAX: 160,
+  GEOHASH_MIN: 6,
+  GEOHASH_MAX: 12,
   WAGE_MAX: 500000,
   WORKERS_NEEDED_MAX: 50,
   APPLICATION_NOTE_MAX: 400,
@@ -91,6 +95,10 @@ export interface JobPosting {
   shiftHours: string;
   city: string;
   area: string;
+  lat?: number;
+  lng?: number;
+  geohash?: string;
+  locationLabel?: string;
   workersNeeded: number;
   showPhone: boolean;
   contactPhone: string;

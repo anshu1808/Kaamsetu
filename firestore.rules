@@ -63,6 +63,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function hasAllJobLocationFields(data) {
+      return ('lat' in data) && ('lng' in data) && ('geohash' in data) && ('locationLabel' in data);
+    }
+
+    function hasAnyJobLocationField(data) {
+      return ('lat' in data) || ('lng' in data) || ('geohash' in data) || ('locationLabel' in data);
+    }
+
+    function isValidJobLocation(data) {
+      return data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.geohash is string && data.geohash.size() >= 6 && data.geohash.size() <= 12 && data.geohash.matches('^[0-9a-z]+$')
+        && data.locationLabel is string && data.locationLabel.size() >= 2 && data.locationLabel.size() <= 160;
+    }
+
     function isValidJob(data) {
       return data.keys().hasAll([
           'employerId', 'employerName', 'shopName', 'title', 'description',
@@ -73,9 +88,11 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'employerId', 'employerName', 'shopName', 'title', 'description',
           'category', 'wageAmount', 'wageType', 'scheduleType', 'workDate',
-          'shiftHours', 'city', 'area', 'workersNeeded', 'showPhone',
+          'shiftHours', 'city', 'area', 'lat', 'lng', 'geohash', 'locationLabel',
+          'workersNeeded', 'showPhone',
           'contactPhone', 'status', 'createdAt', 'updatedAt'
         ])
+        && (!hasAnyJobLocationField(data) || (hasAllJobLocationFields(data) && isValidJobLocation(data)))
         && data.employerId is string && isValidId(data.employerId)
         && data.employerName is string && data.employerName.size() >= 1 && data.employerName.size() <= 80
         && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
@@ -219,6 +236,8 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(jobId)
         && isValidJob(incoming())
+        && hasAllJobLocationFields(incoming())
+        && isValidJobLocation(incoming())
         && incoming().employerId == request.auth.uid
         && incoming().status == 'open'
         && incoming().createdAt == request.time
@@ -236,7 +255,8 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'employerName', 'shopName', 'title', 'description', 'category',
             'wageAmount', 'wageType', 'scheduleType', 'workDate', 'shiftHours',
-            'city', 'area', 'workersNeeded', 'showPhone', 'contactPhone', 'updatedAt'
+            'city', 'area', 'lat', 'lng', 'geohash', 'locationLabel',
+            'workersNeeded', 'showPhone', 'contactPhone', 'updatedAt'
           ])
           ||
           (

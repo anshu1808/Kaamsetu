@@ -146,6 +146,23 @@
           "minLength": 2,
           "maxLength": 80
         },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "geohash": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[0-9a-z]+$"
+        },
+        "locationLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
         "workersNeeded": {
           "type": "integer"
         },

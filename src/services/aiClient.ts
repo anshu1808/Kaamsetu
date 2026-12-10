@@ -20,6 +20,9 @@ export interface ParsedJobDraft {
   city: string;
   area: string;
   workersNeeded: number;
+  lat?: number;
+  lng?: number;
+  locationLabel?: string;
 }
 
 export interface ParsedWorkerProfileDraft {
@@ -130,4 +133,19 @@ export async function aiAskHelperChat(params: {
   };
 }): Promise<HelperChatResponse> {
   return postAi<HelperChatResponse>('/api/ai/helper-chat', params);
+}
+
+export async function geocodeAddressClient(
+  query: string
+): Promise<{ lat: number; lng: number; label: string }> {
+  return postAi<{ lat: number; lng: number; label: string }>('/api/geocode', {
+    query,
+  });
+}
+
+export async function reverseGeocodeClient(
+  lat: number,
+  lng: number
+): Promise<{ label: string }> {
+  return postAi<{ label: string }>('/api/reverse-geocode', { lat, lng });
 }
