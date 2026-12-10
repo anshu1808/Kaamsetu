@@ -16,7 +16,12 @@ export type JobCategory =
 
 export type WageType = 'daily' | 'hourly' | 'monthly' | 'festival';
 
-export type ScheduleType = 'today' | 'tomorrow' | 'day_after' | 'specific_date';
+export type ScheduleType =
+  | 'today'
+  | 'tomorrow'
+  | 'day_after'
+  | 'specific_date'
+  | 'date_range';
 
 export type JobStatus = 'open' | 'filled' | 'closed';
 
@@ -25,10 +30,13 @@ export type ApplicationStatus = 'pending' | 'accepted' | 'declined';
 export const BLUEPRINT_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   DATE_PATTERN: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
+  PINCODE_PATTERN: /^[1-9][0-9]{5}$/,
   GEOHASH_PATTERN: /^[0-9a-z]+$/,
   DISPLAY_NAME_MAX: 80,
   CITY_MAX: 60,
   AREA_MAX: 80,
+  PINCODE_MAX: 10,
+  SUBCATEGORY_MAX: 60,
   EMAIL_MAX: 160,
   PHONE_MAX: 20,
   PHONE_MIN_WHEN_SHOWN: 7,
@@ -45,6 +53,8 @@ export const BLUEPRINT_LIMITS = {
   GEOHASH_MAX: 12,
   WAGE_MAX: 500000,
   WORKERS_NEEDED_MAX: 50,
+  WORK_DAYS_MAX: 90,
+  DAILY_JOB_LIMIT: 5,
   APPLICATION_NOTE_MAX: 400,
   CHAT_LAST_MSG_MAX: 300,
   CHAT_MSG_MAX: 600,
@@ -80,6 +90,25 @@ export interface UserPrivateInfo {
   updatedAt?: unknown;
 }
 
+export interface JobContactInfo {
+  jobId: string;
+  employerId: string;
+  contactPhone: string;
+  updatedAt?: unknown;
+}
+
+export interface SavedJob {
+  jobId: string;
+  createdAt?: unknown;
+}
+
+export interface DailyJobRateLimit {
+  uid: string;
+  windowStart: unknown;
+  count: number;
+  updatedAt?: unknown;
+}
+
 export interface JobPosting {
   id: string;
   employerId: string;
@@ -88,13 +117,17 @@ export interface JobPosting {
   title: string;
   description: string;
   category: JobCategory;
+  subCategory?: string;
   wageAmount: number;
   wageType: WageType;
   scheduleType: ScheduleType;
-  workDate: string; // YYYY-MM-DD
+  workDate: string; // YYYY-MM-DD (start date)
+  endDate?: string; // YYYY-MM-DD (for multi-day work)
+  numberOfDays?: number; // 1..90
   shiftHours: string;
   city: string;
   area: string;
+  pincode?: string;
   lat?: number;
   lng?: number;
   geohash?: string;

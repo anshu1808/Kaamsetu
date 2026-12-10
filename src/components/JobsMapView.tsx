@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { TranslationDict } from '../i18n';
 import { JobApplication, JobPosting, LanguageCode } from '../types';
-import { JobCard } from './JobCard';
+import { GatedJobAction, JobCard } from './JobCard';
 
 export interface JobWithDistance extends JobPosting {
   distanceKm: number | null;
@@ -12,21 +12,35 @@ export interface JobWithDistance extends JobPosting {
 interface JobsMapViewProps {
   jobs: JobWithDistance[];
   workerCoords: { lat: number; lng: number } | null;
-  currentUid: string;
+  currentUid: string | null;
   language: LanguageCode;
   autoTranslate: boolean;
   myApplications: JobApplication[];
+  savedJobIds?: Set<string>;
   t: TranslationDict;
   onApply: (job: JobPosting) => void;
   onChat: (job: JobPosting) => void;
   onAskSafety: (job: JobPosting) => void;
+  onToggleSave?: (job: JobPosting) => void;
+  onViewDetails?: (job: JobPosting) => void;
+  onRequireAuth?: (reason: string, action: GatedJobAction, job: JobPosting) => void;
+  onCloseRecruitment?: (job: JobPosting) => void;
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function createJobPin(isSelected: boolean, labelText: string): L.DivIcon {
   const bg = isSelected ? '#0f172a' : '#0f766e';
   return L.divIcon({
     className: 'kaamsetu-job-pin',
-    html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;border-radius:8px;background:${bg};color:#ffffff;font-size:11px;font-weight:700;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.35);white-space:nowrap;">${labelText}</div>`,
+    html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;border-radius:8px;background:${bg};color:#ffffff;font-size:11px;font-weight:700;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.35);white-space:nowrap;">${escapeHtml(labelText)}</div>`,
     iconSize: [72, 26],
     iconAnchor: [36, 13],
   });
@@ -48,10 +62,15 @@ export function JobsMapView({
   language,
   autoTranslate,
   myApplications,
+  savedJobIds,
   t,
   onApply,
   onChat,
   onAskSafety,
+  onToggleSave,
+  onViewDetails,
+  onRequireAuth,
+  onCloseRecruitment,
 }: JobsMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -106,18 +125,41 @@ export function JobsMapView({
     const boundsPoints: [number, number][] = [];
 
     if (workerCoords) {
+      L.circle([workerCoords.lat, workerCoords.lng], {
+        radius: 250,
+        color: '#2563eb',
+        weight: 1,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.12,
+        interactive: false,
+      }).addTo(group);
       L.marker([workerCoords.lat, workerCoords.lng], {
         icon: createWorkerPin(),
-      }).addTo(group);
+      })
+        .addTo(group)
+        .bindPopup(`<div style="font-size:12px;font-weight:700;">Your Location</div>`);
       boundsPoints.push([workerCoords.lat, workerCoords.lng]);
     }
 
     for (const job of mappableJobs) {
       if (typeof job.lat !== 'number' || typeof job.lng !== 'number') continue;
       const isSelected = selectedJob?.id === job.id;
+      const popupHtml = `<div style="min-width:170px;font-family:sans-serif;">
+        <div style="font-size:12px;font-weight:700;color:#0f172a;">${escapeHtml(job.title)}</div>
+        <div style="font-size:11px;color:#334155;margin-top:2px;">${escapeHtml(job.shopName)}</div>
+        <div style="font-size:12px;font-weight:700;color:#0f766e;margin-top:3px;">₹${job.wageAmount} · ${escapeHtml(
+          t.wageTypes[job.wageType]
+        )}</div>
+        <div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(
+          job.locationLabel || `${job.area}, ${job.city}`
+        )}</div>
+      </div>`;
+
       const marker = L.marker([job.lat, job.lng], {
         icon: createJobPin(isSelected, `₹${job.wageAmount}`),
-      }).addTo(group);
+      })
+        .addTo(group)
+        .bindPopup(popupHtml);
 
       marker.on('click', () => {
         setSelectedJobId(job.id);
@@ -126,7 +168,7 @@ export function JobsMapView({
     }
 
     if (boundsPoints.length === 1) {
-      map.setView(boundsPoints[0], 13);
+      map.setView(boundsPoints[0], 14);
     } else if (boundsPoints.length > 1) {
       map.fitBounds(boundsPoints, { padding: [36, 36], maxZoom: 14 });
     }
@@ -149,10 +191,15 @@ export function JobsMapView({
             language={language}
             autoTranslate={autoTranslate}
             application={myApplications.find((a) => a.jobId === selectedJob.id)}
+            isSaved={savedJobIds?.has(selectedJob.id)}
             t={t}
             onApply={onApply}
             onChat={onChat}
             onAskSafety={onAskSafety}
+            onToggleSave={onToggleSave}
+            onViewDetails={onViewDetails}
+            onRequireAuth={onRequireAuth}
+            onCloseRecruitment={onCloseRecruitment}
           />
         </div>
       )}

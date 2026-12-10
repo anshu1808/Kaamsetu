@@ -182,6 +182,103 @@ export interface TranslationDict {
   gpsUnavailableMsg: string;
   noWorkWithinRadius: string;
   widenRadiusBtn: string;
+  // Step 1 Public Browsing & Gated Actions
+  signedOutBannerTitle: string;
+  signedOutBannerSub: string;
+  createFreeAccountBtn: string;
+  signInReasonApply: string;
+  signInReasonChat: string;
+  signInReasonCall: string;
+  signInReasonSave: string;
+  signInReasonPost: string;
+  signInReasonActivity: string;
+  signInReasonMessages: string;
+  signInToSeePhone: string;
+  viewPhoneBtn: string;
+  saveJobBtn: string;
+  savedJobBtn: string;
+  viewDetailsBtn: string;
+  closeBtn: string;
+  // Step 2 Minimal-Friction Posting & Anti-Spam
+  verifyPhoneToPublish: string;
+  draftSavedNote: string;
+  clearDraftBtn: string;
+  signInForAiBtn: string;
+  publishedSuccessTitle: string;
+  publishedSuccessSub: string;
+  viewMyPostsBtn: string;
+  backToWorkBoardBtn: string;
+  postAnotherJobBtn: string;
+  dailyJobLimitReached: string;
+  dailyLimitCounter: string;
+  // Google Sign-In, First-time vs Returning, Cancel & Close Recruitment
+  firstTimeRegTitle: string;
+  firstTimeRegSub: string;
+  returningWelcomeTitle: string;
+  firstTimeWelcomeTitle: string;
+  signedInDashboardSub: string;
+  completePhoneRequiredErr: string;
+  cancelRegistrationBtn: string;
+  editProfilePhoneBtn: string;
+  closeRecruitmentBtn: string;
+  reopenRecruitmentBtn: string;
+  closePermanentlyBtn: string;
+  recruitmentClosedBadge: string;
+  multiPayFilterHint: string;
+  // Guided Voice & Form Auto-Assistant + Audio + Testing Data + Saved Filter
+  assistantTitle: string;
+  assistantSub: string;
+  openVoiceAssistantBtn: string;
+  assistantSpeakHint: string;
+  assistantApplyFormBtn: string;
+  assistantListeningLabel: string;
+  assistantProcessingLabel: string;
+  assistantReadAloudOn: string;
+  assistantReadAloudOff: string;
+  assistantMissingFields: string;
+  assistantCompleteMsg: string;
+  assistantSample1: string;
+  assistantSample2: string;
+  assistantSampleProfile1: string;
+  listenJobBtn: string;
+  listeningAudioBtn: string;
+  micBlockedTestingHint: string;
+  savedOnlyFilterBtn: string;
+  sampleDataBannerBtn: string;
+  sampleDataActiveNote: string;
+  sampleBadge: string;
+  seedRealTestJobsBtn: string;
+  quickPickCityLabel: string;
+  // Enhanced inputs, dropdowns, multi-day & role isolation
+  subCategoryField: string;
+  shiftPresetField: string;
+  customOptionLabel: string;
+  numberOfDaysField: string;
+  endDateField: string;
+  daysCountSuffix: string;
+  totalMultiDayBudget: string;
+  pincodeField: string;
+  pincodePlaceholder: string;
+  cityDropdownLabel: string;
+  localityDropdownLabel: string;
+  selectCityOption: string;
+  selectLocalityOption: string;
+  recentUsedLabel: string;
+  useLastShopBtn: string;
+  placeSuggestionsHint: string;
+  applyFairWageBtn: string;
+  recenterGpsBtn: string;
+  workerModeBadge: string;
+  shopperModeBadge: string;
+  switchToWorkerBtn: string;
+  switchToShopperBtn: string;
+  withinRadiusLabel: string;
+  allDistancesOption: string;
+  addToGoogleCalendarBtn: string;
+  payBasisFilterLabel: string;
+  workTypeFilterLabel: string;
+  whenFilterLabel: string;
+  selectLocalityFromPin: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -362,11 +459,114 @@ const en: TranslationDict = {
   gpsUnavailableMsg: 'Could not read GPS location. Enter your area below or tap Show all.',
   noWorkWithinRadius: 'No open work within {radius} km.',
   widenRadiusBtn: 'Try {nextRadius} km',
+  signedOutBannerTitle: 'Create a free account to apply',
+  signedOutBannerSub:
+    'Browse open jobs, live distance, and map freely. Sign in only to apply, chat, see phone numbers, save work, or post.',
+  createFreeAccountBtn: 'Create free account',
+  signInReasonApply: 'Sign in to apply for this job',
+  signInReasonChat: 'Sign in to chat with the shopkeeper',
+  signInReasonCall: 'Sign in to see the phone number and call',
+  signInReasonSave: 'Sign in to save this job',
+  signInReasonPost: 'Sign in to post a job',
+  signInReasonActivity: 'Sign in to see your jobs and applications',
+  signInReasonMessages: 'Sign in to open your messages',
+  signInToSeePhone: 'Sign in to see phone',
+  viewPhoneBtn: 'Show phone',
+  saveJobBtn: 'Save',
+  savedJobBtn: 'Saved',
+  viewDetailsBtn: 'View details',
+  closeBtn: 'Close',
+  verifyPhoneToPublish: 'Verify your phone number (OTP) to publish this work post',
+  draftSavedNote: 'Draft saved automatically on this device',
+  clearDraftBtn: 'Clear draft',
+  signInForAiBtn: 'Sign in to use voice & AI fill (your draft stays saved)',
+  publishedSuccessTitle: 'Your work post is live!',
+  publishedSuccessSub: 'Nearby workers can now see your pay, timing, and shop details.',
+  viewMyPostsBtn: 'View My Posts',
+  backToWorkBoardBtn: 'View on Work Board',
+  postAnotherJobBtn: 'Post Another Job',
+  dailyJobLimitReached:
+    'Daily limit reached: you can post up to 5 open jobs in 24 hours. Manage existing posts in My Activity.',
+  dailyLimitCounter: "Today's posts: {used} / {max}",
+  firstTimeRegTitle: 'First-Time Registration · Phone Number Required',
+  firstTimeRegSub:
+    'Welcome! Save your phone number, name, and city once so returning logins are instant.',
+  returningWelcomeTitle: 'Welcome back, {name}',
+  firstTimeWelcomeTitle: 'Registration saved, {name}',
+  signedInDashboardSub:
+    'Your account details and phone are saved. Manage work, applications, or recruitment below.',
+  completePhoneRequiredErr: 'Please enter a valid phone number (at least 7 digits) to finish.',
+  cancelRegistrationBtn: 'Cancel & Drop Sign-In',
+  editProfilePhoneBtn: 'Profile & Phone',
+  closeRecruitmentBtn: 'Close Recruitment (Requirement Fulfilled)',
+  reopenRecruitmentBtn: 'Reopen Hiring',
+  closePermanentlyBtn: 'Close Post Forever',
+  recruitmentClosedBadge: 'Recruitment Closed · Requirement Fulfilled',
+  multiPayFilterHint: 'Pay basis (pick one or more):',
+  assistantTitle: 'KaamSetu Form Assistant',
+  assistantSub:
+    'Trouble filling the form? Speak or type naturally—the assistant fills every box for you.',
+  openVoiceAssistantBtn: 'Open Voice Assistant (Auto-Fill Form)',
+  assistantSpeakHint: 'Tell me the work, pay, timing, city, shop name, or phone number...',
+  assistantApplyFormBtn: 'Fill Form Now',
+  assistantListeningLabel: 'Listening...',
+  assistantProcessingLabel: 'Understanding...',
+  assistantReadAloudOn: 'Voice Reply On',
+  assistantReadAloudOff: 'Voice Reply Muted',
+  assistantMissingFields: 'Still needed:',
+  assistantCompleteMsg: 'All key details are ready! Tap "Fill Form Now" to apply.',
+  assistantSample1:
+    '2 helpers needed tomorrow at Sharma Kirana in Andheri Mumbai, ₹700 per day, 9 AM to 7 PM, phone 9876543210',
+  assistantSample2:
+    'Diwali gift packing staff for 3 days in Karol Bagh Delhi, ₹800/day, 4 workers needed',
+  assistantSampleProfile1:
+    'My name is Ramesh Yadav, I need delivery and loading work in Pune Kothrud, phone 9822011223',
+  listenJobBtn: 'Listen',
+  listeningAudioBtn: 'Playing...',
+  micBlockedTestingHint:
+    'Microphone access is blocked in this preview/testing device. Allow microphone permission in your browser/deployed HTTPS link, or type / tap a quick example below.',
+  savedOnlyFilterBtn: 'Saved Only',
+  sampleDataBannerBtn: 'Load Sample Test Jobs',
+  sampleDataActiveNote:
+    'Showing sample testing jobs so you can test distance, filters, and map freely.',
+  sampleBadge: 'Sample Test Job',
+  seedRealTestJobsBtn: 'Add 4 Test Jobs to Database',
+  quickPickCityLabel: 'Quick test city:',
+  subCategoryField: 'Sub-Category / Specific Role',
+  shiftPresetField: 'Select Shift Timing',
+  customOptionLabel: 'Custom / Type Manually',
+  numberOfDaysField: 'For How Many Days?',
+  endDateField: 'Last Work Date',
+  daysCountSuffix: 'days',
+  totalMultiDayBudget: 'Total for {days} days: ₹{total}',
+  pincodeField: 'PIN Code (6 digits)',
+  pincodePlaceholder: 'e.g. 829122 or 400058',
+  cityDropdownLabel: 'Pick City (Dropdown)',
+  localityDropdownLabel: 'Pick Market / Locality',
+  selectCityOption: '-- Choose City --',
+  selectLocalityOption: '-- Choose Market / Area --',
+  recentUsedLabel: 'Previously entered',
+  useLastShopBtn: 'Fill from last posted job',
+  placeSuggestionsHint: 'Matching Indian locations (type more to narrow down):',
+  applyFairWageBtn: 'Use Fair Rate ₹{amount}',
+  recenterGpsBtn: 'Center on GPS',
+  workerModeBadge: 'Worker Mode · Finding Work',
+  shopperModeBadge: 'Employer Mode · Hiring Workers',
+  switchToWorkerBtn: 'Switch to Worker Mode',
+  switchToShopperBtn: 'Switch to Employer Mode',
+  withinRadiusLabel: 'Within {km} km',
+  allDistancesOption: 'All Distances',
+  addToGoogleCalendarBtn: 'Add to Google Calendar',
+  payBasisFilterLabel: 'Pay Basis',
+  workTypeFilterLabel: 'Work Type',
+  whenFilterLabel: 'Work Date',
+  selectLocalityFromPin: 'Select locality for PIN {pin}',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
     day_after: 'Day After Tomorrow',
     specific_date: 'Specific / Festival Date',
+    date_range: 'Multi-Day Date Range',
   },
   wageTypes: {
     daily: 'Per Day',
@@ -561,11 +761,114 @@ const hi: TranslationDict = {
   gpsUnavailableMsg: 'GPS लोकेशन नहीं मिल सकी। नीचे अपना इलाका लिखें या "सभी दिखाएं" चुनें।',
   noWorkWithinRadius: '{radius} किमी के अंदर कोई खुला काम नहीं मिला।',
   widenRadiusBtn: '{nextRadius} किमी में देखें',
+  signedOutBannerTitle: 'आवेदन करने के लिए मुफ्त खाता बनाएं',
+  signedOutBannerSub:
+    'आस-पास के काम, दूरी और नक्शा बिना लॉग इन देखें। आवेदन करने, चैट करने, नंबर देखने, सेव करने या काम डालने के लिए लॉग इन करें।',
+  createFreeAccountBtn: 'मुफ्त खाता बनाएं',
+  signInReasonApply: 'इस काम के लिए आवेदन करने हेतु लॉग इन करें',
+  signInReasonChat: 'दुकानदार से चैट करने के लिए लॉग इन करें',
+  signInReasonCall: 'फोन नंबर देखने और कॉल करने के लिए लॉग इन करें',
+  signInReasonSave: 'इस काम को सेव करने के लिए लॉग इन करें',
+  signInReasonPost: 'काम पोस्ट करने के लिए लॉग इन करें',
+  signInReasonActivity: 'अपने काम और आवेदन देखने के लिए लॉग इन करें',
+  signInReasonMessages: 'अपने संदेश देखने के लिए लॉग इन करें',
+  signInToSeePhone: 'नंबर देखने के लिए लॉग इन करें',
+  viewPhoneBtn: 'नंबर देखें',
+  saveJobBtn: 'सेव करें',
+  savedJobBtn: 'सेव है',
+  viewDetailsBtn: 'पूरी जानकारी',
+  closeBtn: 'बंद करें',
+  verifyPhoneToPublish: 'यह काम पोस्ट करने के लिए अपना फोन नंबर (OTP) सत्यापित करें',
+  draftSavedNote: 'आपका ड्राफ्ट इस फोन में अपने आप सहेजा गया है',
+  clearDraftBtn: 'ड्राफ्ट साफ करें',
+  signInForAiBtn: 'बोलकर और AI से फॉर्म भरने के लिए लॉग इन करें (आपका ड्राफ्ट सुरक्षित रहेगा)',
+  publishedSuccessTitle: 'आपका काम पोस्ट हो गया है!',
+  publishedSuccessSub: 'आस-पास के कामगार अब आपकी मजदूरी, समय और दुकान की जानकारी देख सकते हैं।',
+  viewMyPostsBtn: 'मेरे पोस्ट किए काम देखें',
+  backToWorkBoardBtn: 'काम बोर्ड पर देखें',
+  postAnotherJobBtn: 'एक और काम डालें',
+  dailyJobLimitReached:
+    'दैनिक सीमा पूरी हो गई: आप 24 घंटे में अधिकतम 5 काम पोस्ट कर सकते हैं। पुराने पोस्ट "मेरी गतिविधि" में देखें।',
+  dailyLimitCounter: 'आज के पोस्ट: {used} / {max}',
+  firstTimeRegTitle: 'पहली बार पंजीकरण · फोन नंबर ज़रूरी है',
+  firstTimeRegSub:
+    'स्वागत है! एक बार अपना फोन नंबर, नाम और शहर सहेजें ताकि अगली बार लॉग इन तुरंत हो सके।',
+  returningWelcomeTitle: 'वापसी पर स्वागत है, {name}',
+  firstTimeWelcomeTitle: 'खाता सहेजा गया, {name}',
+  signedInDashboardSub:
+    'आपका खाता और फोन नंबर सहेजा हुआ है। नीचे से काम, आवेदन या भर्ती बंद करने का विकल्प चुनें।',
+  completePhoneRequiredErr: 'पंजीकरण पूरा करने के लिए सही फोन नंबर (कम से कम 7 अंक) लिखें।',
+  cancelRegistrationBtn: 'रद्द करें और लॉग इन छोड़ें',
+  editProfilePhoneBtn: 'प्रोफ़ाइल और फोन',
+  closeRecruitmentBtn: 'भर्ती बंद करें (आवश्यकता पूरी हुई)',
+  reopenRecruitmentBtn: 'भर्ती फिर खोलें',
+  closePermanentlyBtn: 'हमेशा के लिए बंद करें',
+  recruitmentClosedBadge: 'भर्ती बंद · आवश्यकता पूरी हुई',
+  multiPayFilterHint: 'मजदूरी का तरीका (एक या अधिक चुनें):',
+  assistantTitle: 'कामसेतु फॉर्म असिस्टेंट',
+  assistantSub:
+    'फॉर्म भरने में परेशानी हो रही है? बोलकर या लिखकर बताएं—असिस्टेंट अपने आप पूरा फॉर्म भर देगा।',
+  openVoiceAssistantBtn: 'वॉइस असिस्टेंट खोलें (ऑटो-फ़िल)',
+  assistantSpeakHint: 'काम, मजदूरी, समय, शहर, दुकान का नाम या फ़ोन नंबर बताएं...',
+  assistantApplyFormBtn: 'फॉर्म में भरें',
+  assistantListeningLabel: 'सुन रहे हैं...',
+  assistantProcessingLabel: 'समझ रहे हैं...',
+  assistantReadAloudOn: 'आवाज़ चालू है',
+  assistantReadAloudOff: 'आवाज़ बंद है',
+  assistantMissingFields: 'अभी ज़रूरी जानकारी:',
+  assistantCompleteMsg: 'सभी मुख्य जानकारी तैयार है! फॉर्म भरने के लिए नीचे दबाएं।',
+  assistantSample1:
+    'कल अंधेरी मुंबई में शर्मा किराना दुकान के लिए 2 लड़के चाहिए, 700 रुपये रोज़, सुबह 9 से शाम 7, फ़ोन 9876543210',
+  assistantSample2:
+    'करोल बाग़ दिल्ली में दिवाली पैकिंग के लिए 4 लोग चाहिए, 800 रुपये रोज़',
+  assistantSampleProfile1:
+    'मेरा नाम रमेश यादव है, मुझे पुणे कोथरूड में डिलीवरी और लोडिंग का काम चाहिए, फ़ोन 9822011223',
+  listenJobBtn: 'सुनें',
+  listeningAudioBtn: 'बज रहा है...',
+  micBlockedTestingHint:
+    'इस टेस्टिंग/प्रिव्यू स्क्रीन में माइक अनुमति बंद है। ब्राउज़र में माइक की अनुमति दें या नीचे उदाहरण टैप करें / लिखें।',
+  savedOnlyFilterBtn: 'केवल सेव किए गए',
+  sampleDataBannerBtn: 'टेस्टिंग के लिए सैंपल काम देखें',
+  sampleDataActiveNote:
+    'दूरी, फ़िल्टर और मैप जांचने के लिए सैंपल टेस्ट डेटा दिखाया जा रहा है।',
+  sampleBadge: 'सैंपल टेस्ट काम',
+  seedRealTestJobsBtn: 'डेटाबेस में 4 टेस्ट काम जोड़ें',
+  quickPickCityLabel: 'तुरंत शहर चुनें:',
+  subCategoryField: 'काम का उप-प्रकार',
+  shiftPresetField: 'काम का समय चुनें',
+  customOptionLabel: 'अपना समय लिखें',
+  numberOfDaysField: 'कितने दिनों का काम है?',
+  endDateField: 'आखिरी तारीख',
+  daysCountSuffix: 'दिन',
+  totalMultiDayBudget: '{days} दिनों का कुल वेतन: ₹{total}',
+  pincodeField: 'पिन कोड (6 अंक)',
+  pincodePlaceholder: 'जैसे: 829122 या 400058',
+  cityDropdownLabel: 'शहर चुनें (लिस्ट)',
+  localityDropdownLabel: 'बाज़ार / इलाका चुनें',
+  selectCityOption: '-- शहर चुनें --',
+  selectLocalityOption: '-- बाज़ार / इलाका चुनें --',
+  recentUsedLabel: 'पिछली बार भरा गया',
+  useLastShopBtn: 'पिछली दुकान और जगह भरें',
+  placeSuggestionsHint: 'मिलती-जुलती जगहें (सही चुनने के लिए और शब्द लिखें):',
+  applyFairWageBtn: 'सही दर ₹{amount} लगाएं',
+  recenterGpsBtn: 'मेरी लोकेशन पर आएं',
+  workerModeBadge: 'मज़दूर मोड · काम खोजें',
+  shopperModeBadge: 'दुकानदार मोड · मददगार रखें',
+  switchToWorkerBtn: 'मज़दूर मोड में बदलें',
+  switchToShopperBtn: 'दुकानदार मोड में बदलें',
+  withinRadiusLabel: '{km} किमी के अंदर',
+  allDistancesOption: 'सभी दूरी',
+  addToGoogleCalendarBtn: 'Google Calendar में जोड़ें',
+  payBasisFilterLabel: 'भुगतान का तरीका',
+  workTypeFilterLabel: 'काम का प्रकार',
+  whenFilterLabel: 'काम की तारीख',
+  selectLocalityFromPin: 'PIN {pin} का इलाका चुनें',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
     day_after: 'परसों',
     specific_date: 'तारीख / त्योहार का दिन',
+    date_range: 'कई दिनों का काम (तारीख से तारीख)',
   },
   wageTypes: {
     daily: 'प्रति दिन',
@@ -659,11 +962,114 @@ const mr: TranslationDict = {
   gpsUnavailableMsg: 'GPS लोकेशन मिळाले नाही. खाली भाग लिहा किंवा सर्व दाखवा निवडा.',
   noWorkWithinRadius: '{radius} किमी मध्ये कोणतेही काम सापडले नाही.',
   widenRadiusBtn: '{nextRadius} किमी पहा',
+  signedOutBannerTitle: 'अर्ज करण्यासाठी मोफत खाते तयार करा',
+  signedOutBannerSub:
+    'जवळचे काम, अंतर आणि नकाशा लॉग इन न करता पहा. अर्ज, चॅट, फोन नंबर पाहणे, सेव्ह करणे किंवा काम पोस्ट करण्यासाठी लॉग इन करा.',
+  createFreeAccountBtn: 'मोफत खाते तयार करा',
+  signInReasonApply: 'या कामासाठी अर्ज करण्यासाठी लॉग इन करा',
+  signInReasonChat: 'दुकानदाराशी चॅट करण्यासाठी लॉग इन करा',
+  signInReasonCall: 'फोन नंबर पाहण्यासाठी आणि कॉल करण्यासाठी लॉग इन करा',
+  signInReasonSave: 'हे काम सेव्ह करण्यासाठी लॉग इन करा',
+  signInReasonPost: 'काम पोस्ट करण्यासाठी लॉग इन करा',
+  signInReasonActivity: 'तुमची कामे आणि अर्ज पाहण्यासाठी लॉग इन करा',
+  signInReasonMessages: 'तुमचे संदेश पाहण्यासाठी लॉग इन करा',
+  signInToSeePhone: 'फोन नंबर पाहण्यासाठी लॉग इन करा',
+  viewPhoneBtn: 'नंबर पहा',
+  saveJobBtn: 'सेव्ह करा',
+  savedJobBtn: 'सेव्ह केले',
+  viewDetailsBtn: 'संपूर्ण माहिती',
+  closeBtn: 'बंद करा',
+  verifyPhoneToPublish: 'हे काम प्रसिद्ध करण्यासाठी तुमचा फोन नंबर (OTP) तपासा',
+  draftSavedNote: 'तुमचा मसुदा या डिव्हाइसवर आपोआप सेव्ह झाला आहे',
+  clearDraftBtn: 'मसुदा पुसा',
+  signInForAiBtn: 'बोलून व AI मदतीसाठी लॉग इन करा (तुमचा मसुदा सुरक्षित राहील)',
+  publishedSuccessTitle: 'तुमचे काम प्रसिद्ध झाले आहे!',
+  publishedSuccessSub: 'जवळचे कामगार आता तुमची मजुरी, वेळ आणि दुकानाची माहिती पाहू शकतात.',
+  viewMyPostsBtn: 'माझी पोस्ट केलेली कामे पहा',
+  backToWorkBoardBtn: 'कामाच्या यादीत पहा',
+  postAnotherJobBtn: 'दुसरे काम टाका',
+  dailyJobLimitReached:
+    'दैनिक मर्यादा पूर्ण झाली: तुम्ही २४ तासांत जास्तीत जास्त ५ कामे पोस्ट करू शकता. जुनी कामे "माझी कामे" मध्ये पहा.',
+  dailyLimitCounter: 'आजच्या पोस्ट: {used} / {max}',
+  firstTimeRegTitle: 'पहिली नोंदणी · फोन नंबर आवश्यक आहे',
+  firstTimeRegSub:
+    'स्वागत आहे! तुमचा फोन नंबर, नाव आणि शहर एकदाच सेव्ह करा म्हणजे पुढील लॉग इन त्वरित होईल.',
+  returningWelcomeTitle: 'पुन्हा स्वागत आहे, {name}',
+  firstTimeWelcomeTitle: 'नोंदणी सेव्ह झाली, {name}',
+  signedInDashboardSub:
+    'तुमची माहिती आणि फोन नंबर सेव्ह आहे. खाली काम, अर्ज किंवा भरती बंद करण्याचे पर्याय पहा.',
+  completePhoneRequiredErr: 'नोंदणी पूर्ण करण्यासाठी किमान ७ अंकी वैध फोन नंबर टाका.',
+  cancelRegistrationBtn: 'रद्द करा आणि साइन इन थांबवा',
+  editProfilePhoneBtn: 'प्रोफाइल आणि फोन',
+  closeRecruitmentBtn: 'भरती बंद करा (गरज पूर्ण झाली)',
+  reopenRecruitmentBtn: 'भरती पुन्हा सुरू करा',
+  closePermanentlyBtn: 'कायमचे बंद करा',
+  recruitmentClosedBadge: 'भरती बंद · गरज पूर्ण झाली',
+  multiPayFilterHint: 'पगाराचा प्रकार (एक किंवा अनेक निवडा):',
+  assistantTitle: 'कामसेतू फॉर्म असिस्टंट',
+  assistantSub:
+    'फॉर्म भरताना अडचण येत आहे का? बोलून किंवा टाइप करून सांगा—असिस्टंट सर्व माहिती आपोआप भरेल.',
+  openVoiceAssistantBtn: 'व्हॉइस असिस्टंट उघडा (ऑटो-फिल)',
+  assistantSpeakHint: 'काम, पगार, वेळ, शहर, दुकानाचे नाव किंवा फोन नंबर सांगा...',
+  assistantApplyFormBtn: 'फॉर्ममध्ये भरा',
+  assistantListeningLabel: 'ऐकत आहे...',
+  assistantProcessingLabel: 'समजून घेत आहे...',
+  assistantReadAloudOn: 'आवाज सुरू आहे',
+  assistantReadAloudOff: 'आवाज बंद आहे',
+  assistantMissingFields: 'अजून आवश्यक माहिती:',
+  assistantCompleteMsg: 'सर्व मुख्य माहिती तयार आहे! फॉर्म भरण्यासाठी खाली दाबा.',
+  assistantSample1:
+    'उद्या अंधेरी मुंबईत शर्मा किराणा दुकानासाठी 2 मदतनीस हवे आहेत, रोज 700 रुपये, सकाळी 9 ते संध्याकाळी 7, फोन 9876543210',
+  assistantSample2:
+    'दिवाळी पॅकिंगसाठी दिल्ली करोल बाग येथे 4 कामगार हवे आहेत, 800 रुपये रोज',
+  assistantSampleProfile1:
+    'माझे नाव रमेश यादव आहे, मला पुणे कोथरूडमध्ये डिलिव्हरी व लोडिंगचे काम हवे आहे, फोन 9822011223',
+  listenJobBtn: 'ऐका',
+  listeningAudioBtn: 'वाजत आहे...',
+  micBlockedTestingHint:
+    'या टेस्टिंग/प्रीव्ह्यूमध्ये माइक परवानगी बंद आहे. ब्राउझरमध्ये परवानगी द्या किंवा खाली टाइप करा / नमुना निवडा.',
+  savedOnlyFilterBtn: 'फक्त सेव्ह केलेले',
+  sampleDataBannerBtn: 'टेस्टिंगसाठी नमुना कामे पहा',
+  sampleDataActiveNote:
+    'अंतर, फिल्टर आणि नकाशा तपासण्यासाठी नमुना टेस्ट डेटा दाखवला आहे.',
+  sampleBadge: 'नमुना टेस्ट काम',
+  seedRealTestJobsBtn: 'डेटाबेसमध्ये 4 टेस्ट कामे जोडा',
+  quickPickCityLabel: 'झटपट शहर निवडा:',
+  subCategoryField: 'कामाचा उप-प्रकार',
+  shiftPresetField: 'कामाची वेळ निवडा',
+  customOptionLabel: 'स्वतः वेळ लिहा',
+  numberOfDaysField: 'किती दिवसांचे काम आहे?',
+  endDateField: 'शेवटची तारीख',
+  daysCountSuffix: 'दिवस',
+  totalMultiDayBudget: '{days} दिवसांचे एकूण वेतन: ₹{total}',
+  pincodeField: 'पिन कोड (6 अंक)',
+  pincodePlaceholder: 'उदा. 829122 किंवा 400058',
+  cityDropdownLabel: 'शहर निवडा (यादी)',
+  localityDropdownLabel: 'बाजार / भाग निवडा',
+  selectCityOption: '-- शहर निवडा --',
+  selectLocalityOption: '-- बाजार / भाग निवडा --',
+  recentUsedLabel: 'मागील वेळी वापरलेले',
+  useLastShopBtn: 'मागील दुकान व ठिकाण भरा',
+  placeSuggestionsHint: 'जुळणारी भारतीय ठिकाणे (अधिक अचूकतेसाठी पुढे लिहा):',
+  applyFairWageBtn: 'योग्य दर ₹{amount} वापरा',
+  recenterGpsBtn: 'माझ्या GPS वर या',
+  workerModeBadge: 'कामगार मोड · काम शोधा',
+  shopperModeBadge: 'दुकानदार मोड · मदतनीस ठेवा',
+  switchToWorkerBtn: 'कामगार मोडमध्ये जा',
+  switchToShopperBtn: 'दुकानदार मोडमध्ये जा',
+  withinRadiusLabel: '{km} किमी आत',
+  allDistancesOption: 'सर्व अंतर',
+  addToGoogleCalendarBtn: 'Google Calendar मध्ये जोडा',
+  payBasisFilterLabel: 'पगाराचा प्रकार',
+  workTypeFilterLabel: 'कामाचा प्रकार',
+  whenFilterLabel: 'कामाची तारीख',
+  selectLocalityFromPin: 'PIN {pin} मधील परिसर निवडा',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
     day_after: 'परवा',
     specific_date: 'ठराविक / सणाची तारीख',
+    date_range: 'अनेक दिवसांचे काम',
   },
   wageTypes: {
     daily: 'प्रति दिन',
@@ -757,11 +1163,114 @@ const bn: TranslationDict = {
   gpsUnavailableMsg: 'GPS লোকেশন পাওয়া যায়নি। নিচে এলাকা লিখুন বা সব দেখুন চাপুন।',
   noWorkWithinRadius: '{radius} কিমির মধ্যে কোনো খোলা কাজ পাওয়া যায়নি।',
   widenRadiusBtn: '{nextRadius} কিমি দেখুন',
+  signedOutBannerTitle: 'আবেদন করতে একটি ফ্রি অ্যাকাউন্ট তৈরি করুন',
+  signedOutBannerSub:
+    'খোলা কাজ, দূরত্ব এবং মানচিত্র বিনামূল্যে দেখুন। আবেদন, চ্যাট, ফোন নম্বর দেখতে, সেভ করতে বা কাজ পোস্ট করতে লগ ইন করুন।',
+  createFreeAccountBtn: 'ফ্রি অ্যাকাউন্ট তৈরি করুন',
+  signInReasonApply: 'এই কাজে আবেদন করতে লগ ইন করুন',
+  signInReasonChat: 'দোকানদারের সাথে চ্যাট করতে লগ ইন করুন',
+  signInReasonCall: 'ফোন নম্বর দেখতে ও কল করতে লগ ইন করুন',
+  signInReasonSave: 'এই কাজটি সেভ করতে লগ ইন করুন',
+  signInReasonPost: 'কাজ পোস্ট করতে লগ ইন করুন',
+  signInReasonActivity: 'আপনার কাজ ও আবেদন দেখতে লগ ইন করুন',
+  signInReasonMessages: 'আপনার মেসেজ দেখতে লগ ইন করুন',
+  signInToSeePhone: 'নম্বর দেখতে লগ ইন করুন',
+  viewPhoneBtn: 'নম্বর দেখুন',
+  saveJobBtn: 'সেভ করুন',
+  savedJobBtn: 'সেভ করা হয়েছে',
+  viewDetailsBtn: 'বিস্তারিত দেখুন',
+  closeBtn: 'বন্ধ করুন',
+  verifyPhoneToPublish: 'এই কাজটি প্রকাশ করতে আপনার ফোন নম্বর (OTP) যাচাই করুন',
+  draftSavedNote: 'আপনার খসড়া এই ডিভাইসে স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়েছে',
+  clearDraftBtn: 'খসড়া মুছুন',
+  signInForAiBtn: 'ভয়েস ও AI ব্যবহার করতে লগ ইন করুন (আপনার খসড়া সেভ থাকবে)',
+  publishedSuccessTitle: 'আপনার কাজের পোস্ট লাইভ হয়েছে!',
+  publishedSuccessSub: 'কাছের কর্মীরা এখন আপনার কাজের মজুরি, সময় ও দোকানের তথ্য দেখতে পারবেন।',
+  viewMyPostsBtn: 'আমার পোস্ট দেখুন',
+  backToWorkBoardBtn: 'কাজের বোর্ডে দেখুন',
+  postAnotherJobBtn: 'আরেকটি কাজ পোস্ট করুন',
+  dailyJobLimitReached:
+    'দৈনিক সীমা শেষ: আপনি ২৪ ঘণ্টায় সর্বোচ্চ ৫টি কাজ পোস্ট করতে পারবেন। আগের পোস্টগুলো "আমার কাজ" ট্যাবে দেখুন।',
+  dailyLimitCounter: 'আজকের পোস্ট: {used} / {max}',
+  firstTimeRegTitle: 'প্রথমবার নিবন্ধন · ফোন নম্বর আবশ্যিক',
+  firstTimeRegSub:
+    'স্বাগতম! আপনার ফোন নম্বর, নাম ও শহর একবার সেভ করুন যাতে পরের বার লগ ইন সাথে সাথে হয়।',
+  returningWelcomeTitle: 'আবার স্বাগতম, {name}',
+  firstTimeWelcomeTitle: 'অ্যাকাউন্ট সেভ হয়েছে, {name}',
+  signedInDashboardSub:
+    'আপনার তথ্য ও ফোন নম্বর সেভ আছে। নিচে কাজ, আবেদন বা নিয়োগ বন্ধ করার অপশন দেখুন।',
+  completePhoneRequiredErr: 'নিবন্ধন সম্পূর্ণ করতে অন্তত ৭ সংখ্যার বৈধ ফোন নম্বর দিন।',
+  cancelRegistrationBtn: 'বাতিল করুন ও সাইন ইন ছাড়ুন',
+  editProfilePhoneBtn: 'প্রোফাইল ও ফোন',
+  closeRecruitmentBtn: 'নিয়োগ বন্ধ করুন (প্রয়োজন পূর্ণ)',
+  reopenRecruitmentBtn: 'আবার নিয়োগ খুলুন',
+  closePermanentlyBtn: 'স্থায়ীভাবে বন্ধ করুন',
+  recruitmentClosedBadge: 'নিয়োগ বন্ধ · প্রয়োজন পূর্ণ হয়েছে',
+  multiPayFilterHint: 'মজুরির ধরন (এক বা একাধিক বাছুন):',
+  assistantTitle: 'কামসেতু ফর্ম অ্যাসিস্ট্যান্ট',
+  assistantSub:
+    'ফর্ম ভরতে অসুবিধা হচ্ছে? মুখে বলুন বা লিখুন—অ্যাসিস্ট্যান্ট নিজেই সব ঘর ভরে দেবে।',
+  openVoiceAssistantBtn: 'ভয়েস অ্যাসিস্ট্যান্ট খুলুন (অটো-ফিল)',
+  assistantSpeakHint: 'কাজ, মজুরি, সময়, শহর, দোকানের নাম বা ফোন নম্বর বলুন...',
+  assistantApplyFormBtn: 'ফর্মে ভরুন',
+  assistantListeningLabel: 'শুনছি...',
+  assistantProcessingLabel: 'বুঝছি...',
+  assistantReadAloudOn: 'ভয়েস উত্তর চালু',
+  assistantReadAloudOff: 'ভয়েস উত্তর বন্ধ',
+  assistantMissingFields: 'আরও যা দরকার:',
+  assistantCompleteMsg: 'সব জরুরি তথ্য তৈরি! ফর্মে বসাতে নিচে চাপুন।',
+  assistantSample1:
+    'কাল আন্ধেরি মুম্বাইয়ে শর্মা কিরানা দোকানে ২ জন লোক চাই, দিনে ৭০০ টাকা, সকাল ৯টা থেকে সন্ধ্যা ৭টা, ফোন 9876543210',
+  assistantSample2:
+    'উৎসবের প্যাকিংয়ের জন্য দিল্লি করোল বাগে ৪ জন কর্মী চাই, দিনে ৮০০ টাকা',
+  assistantSampleProfile1:
+    'আমার নাম রমেশ যাদব, পুনে কোথরুডে ডেলিভারি ও লোডিংয়ের কাজ চাই, ফোন 9822011223',
+  listenJobBtn: 'শুনুন',
+  listeningAudioBtn: 'চলছে...',
+  micBlockedTestingHint:
+    'এই টেস্টিং/প্রিভিউতে মাইক্রোফোন অনুমতি বন্ধ আছে। ব্রাউজারে অনুমতি দিন অথবা নিচে টাইপ করুন / উদাহরণ চাপুন।',
+  savedOnlyFilterBtn: 'শুধু সেভ করা কাজ',
+  sampleDataBannerBtn: 'টেস্টিংয়ের জন্য নমুনা কাজ দেখুন',
+  sampleDataActiveNote:
+    'দূরত্ব, ফিল্টার ও ম্যাপ পরীক্ষা করতে নমুনা টেস্ট ডেটা দেখানো হচ্ছে।',
+  sampleBadge: 'নমুনা টেস্ট কাজ',
+  seedRealTestJobsBtn: 'ডেটাবেসে ৪টি টেস্ট কাজ যোগ করুন',
+  quickPickCityLabel: 'দ্রুত শহর বাছুন:',
+  subCategoryField: 'কাজের উপ-ধরন',
+  shiftPresetField: 'কাজের সময় বাছুন',
+  customOptionLabel: 'নিজে সময় লিখুন',
+  numberOfDaysField: 'কত দিনের কাজ?',
+  endDateField: 'শেষ তারিখ',
+  daysCountSuffix: 'দিন',
+  totalMultiDayBudget: '{days} দিনের মোট মজুরি: ₹{total}',
+  pincodeField: 'পিন কোড (৬ সংখ্যা)',
+  pincodePlaceholder: 'যেমন: 829122 বা 400058',
+  cityDropdownLabel: 'শহর বাছুন (তালিকা)',
+  localityDropdownLabel: 'বাজার / এলাকা বাছুন',
+  selectCityOption: '-- শহর বাছুন --',
+  selectLocalityOption: '-- বাজার / এলাকা বাছুন --',
+  recentUsedLabel: 'আগে ব্যবহার করা হয়েছে',
+  useLastShopBtn: 'আগের দোকান ও জায়গা ভরুন',
+  placeSuggestionsHint: 'মিলে যাওয়া স্থানসমূহ (সঠিক পেতে আরও লিখুন):',
+  applyFairWageBtn: 'ন্যায্য হার ₹{amount} বসান',
+  recenterGpsBtn: 'আমার GPS-এ যান',
+  workerModeBadge: 'কর্মী মোড · কাজ খুঁজুন',
+  shopperModeBadge: 'দোকানদার মোড · কর্মী নিন',
+  switchToWorkerBtn: 'কর্মী মোডে যান',
+  switchToShopperBtn: 'দোকানদার মোডে যান',
+  withinRadiusLabel: '{km} কিমির মধ্যে',
+  allDistancesOption: 'সব দূরত্ব',
+  addToGoogleCalendarBtn: 'Google Calendar-এ যোগ করুন',
+  payBasisFilterLabel: 'বেতনের ধরন',
+  workTypeFilterLabel: 'কাজের ধরন',
+  whenFilterLabel: 'কাজের তারিখ',
+  selectLocalityFromPin: 'PIN {pin}-এর এলাকা বাছুন',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
     day_after: 'পরশু',
     specific_date: 'নির্দিষ্ট / উৎসবের তারিখ',
+    date_range: 'একাধিক দিনের কাজ',
   },
   wageTypes: {
     daily: 'প্রতি দিন',
@@ -855,11 +1364,114 @@ const ta: TranslationDict = {
   gpsUnavailableMsg: 'GPS இடத்தைப் பெற முடியவில்லை. கீழே பகுதியை உள்ளிடவும் அல்லது அனைத்தும் காட்டு என்பதைத் தட்டவும்.',
   noWorkWithinRadius: '{radius} கி.மீ சுற்றளவில் வேலை எதுவும் இல்லை.',
   widenRadiusBtn: '{nextRadius} கி.மீ முயற்சி',
+  signedOutBannerTitle: 'விண்ணப்பிக்க இலவச கணக்கைத் தொடங்குங்கள்',
+  signedOutBannerSub:
+    'வேலைகள், தூரம் மற்றும் வரைபடத்தை இலவசமாகப் பாருங்கள். விண்ணப்பிக்க, சாட் செய்ய, தொலைபேசி எண்ணைப் பார்க்க, சேமிக்க அல்லது பதிவிட உள்நுழையவும்.',
+  createFreeAccountBtn: 'இலவச கணக்கு தொடங்கு',
+  signInReasonApply: 'இந்த வேலைக்கு விண்ணப்பிக்க உள்நுழையவும்',
+  signInReasonChat: 'கடைக்காரருடன் சாட் செய்ய உள்நுழையவும்',
+  signInReasonCall: 'தொலைபேசி எண்ணைப் பார்த்து அழைக்க உள்நுழையவும்',
+  signInReasonSave: 'இந்த வேலையைச் சேமிக்க உள்நுழையவும்',
+  signInReasonPost: 'வேலை பதிவிட உள்நுழையவும்',
+  signInReasonActivity: 'உங்கள் வேலைகள் மற்றும் விண்ணப்பங்களைப் பார்க்க உள்நுழையவும்',
+  signInReasonMessages: 'உங்கள் செய்திகளைப் பார்க்க உள்நுழையவும்',
+  signInToSeePhone: 'எண்ணைப் பார்க்க உள்நுழையவும்',
+  viewPhoneBtn: 'எண்ணைக் காட்டு',
+  saveJobBtn: 'சேமி',
+  savedJobBtn: 'சேமிக்கப்பட்டது',
+  viewDetailsBtn: 'விவரங்கள் பார்',
+  closeBtn: 'மூடு',
+  verifyPhoneToPublish: 'இந்த வேலையை வெளியிட உங்கள் தொலைபேசி எண்ணை (OTP) சரிபார்க்கவும்',
+  draftSavedNote: 'உங்கள் வரைவு இந்த சாதனத்தில் தானாகச் சேமிக்கப்பட்டது',
+  clearDraftBtn: 'வரைவை அழி',
+  signInForAiBtn: 'குரல் மற்றும் AI நிரப்பலைப் பயன்படுத்த உள்நுழையவும் (வரைவு சேமிக்கப்பட்டிருக்கும்)',
+  publishedSuccessTitle: 'உங்கள் வேலைப் பதிவு வெளியிடப்பட்டது!',
+  publishedSuccessSub: 'அருகிலுள்ள தொழிலாளர்கள் இப்போது உங்கள் ஊதியம், நேரம் மற்றும் கடை விவரங்களைப் பார்க்கலாம்.',
+  viewMyPostsBtn: 'என் பதிவுகளைப் பார்',
+  backToWorkBoardBtn: 'வேலைப் பலகையில் பார்',
+  postAnotherJobBtn: 'மற்றொரு வேலையைப் பதிவிடு',
+  dailyJobLimitReached:
+    'தினசரி வரம்பு முடிந்தது: 24 மணி நேரத்தில் அதிகபட்சம் 5 வேலைகள் மட்டுமே பதிவிட முடியும். பழைய பதிவுகளை "என் செயல்பாடு" பகுதியில் பார்க்கவும்.',
+  dailyLimitCounter: 'இன்றைய பதிவுகள்: {used} / {max}',
+  firstTimeRegTitle: 'முதல் முறை பதிவு · தொலைபேசி எண் அவசியம்',
+  firstTimeRegSub:
+    'வரவேற்கிறோம்! உங்கள் தொலைபேசி எண், பெயர் மற்றும் நகரத்தை ஒருமுறை சேமிக்கவும்; அடுத்த முறை உடனடியாக உள்நுழையலாம்.',
+  returningWelcomeTitle: 'மீண்டும் வருக, {name}',
+  firstTimeWelcomeTitle: 'பதிவு சேமிக்கப்பட்டது, {name}',
+  signedInDashboardSub:
+    'உங்கள் விவரங்களும் தொலைபேசி எண்ணும் சேமிக்கப்பட்டுள்ளன. கீழே வேலை, விண்ணப்பங்கள் அல்லது ஆட்சேர்ப்பை நிர்வகிக்கவும்.',
+  completePhoneRequiredErr: 'பதிவை முடிக்க குறைந்தது 7 இலக்க தொலைபேசி எண்ணை உள்ளிடவும்.',
+  cancelRegistrationBtn: 'ரத்து செய்து வெளியேறு',
+  editProfilePhoneBtn: 'சுயவிவரம் & எண்',
+  closeRecruitmentBtn: 'ஆட்சேர்ப்பை மூடு (தேவை பூர்த்தி)',
+  reopenRecruitmentBtn: 'மீண்டும் திறக்கவும்',
+  closePermanentlyBtn: 'நிரந்தரமாக மூடு',
+  recruitmentClosedBadge: 'ஆட்சேர்ப்பு மூடப்பட்டது · தேவை பூர்த்தி',
+  multiPayFilterHint: 'ஊதிய வகை (ஒன்று அல்லது அதற்கு மேல் தேர்ந்தெடுக்கவும்):',
+  assistantTitle: 'காம்சேது படிவ உதவியாளர்',
+  assistantSub:
+    'படிவத்தை நிரப்ப சிரமமாக உள்ளதா? பேசவும் அல்லது தட்டச்சு செய்யவும்—உதவியாளர் அனைத்து விவரங்களையும் நிரப்பும்.',
+  openVoiceAssistantBtn: 'குரல் உதவியாளரைத் திற (தானாக நிரப்பு)',
+  assistantSpeakHint: 'வேலை, ஊதியம், நேரம், நகரம், கடை பெயர் அல்லது எண்ணைச் சொல்லுங்கள்...',
+  assistantApplyFormBtn: 'படிவத்தில் நிரப்பு',
+  assistantListeningLabel: 'கேட்கிறது...',
+  assistantProcessingLabel: 'புரிந்துகொள்கிறது...',
+  assistantReadAloudOn: 'குரல் பதில் இயக்கத்தில்',
+  assistantReadAloudOff: 'குரல் பதில் நிறுத்தப்பட்டது',
+  assistantMissingFields: 'இன்னும் தேவை:',
+  assistantCompleteMsg: 'அனைத்து முக்கிய விவரங்களும் தயார்! படிவத்தில் நிரப்ப கீழே தட்டவும்.',
+  assistantSample1:
+    'நாளை மும்பை அந்தேரியில் உள்ள சர்மா கடைக்கு 2 உதவியாளர்கள் தேவை, நாள் ரூ.700, காலை 9 முதல் மாலை 7, எண் 9876543210',
+  assistantSample2:
+    'டெல்லி கரோல் பாக்கில் பண்டிகை பேக்கிங் வேலைக்கு 4 பேர் தேவை, நாள் ரூ.800',
+  assistantSampleProfile1:
+    'என் பெயர் ரமேஷ் யாதவ், புனே கோத்ரூட்டில் டெலிவரி மற்றும் லோடிங் வேலை தேவை, எண் 9822011223',
+  listenJobBtn: 'கேளுங்கள்',
+  listeningAudioBtn: 'ஒலிக்கிறது...',
+  micBlockedTestingHint:
+    'இந்த சோதனை/முன்னோட்டத்தில் மைக்ரோஃபோன் அனுமதி தடுக்கப்பட்டுள்ளது. உலாவியில் அனுமதி வழங்கவும் அல்லது கீழே தட்டச்சு செய்யவும்.',
+  savedOnlyFilterBtn: 'சேமித்தவை மட்டும்',
+  sampleDataBannerBtn: 'சோதனைக்கான மாதிரி வேலைகளைப் பார்',
+  sampleDataActiveNote:
+    'தூரம், வடிகட்டி மற்றும் வரைபடத்தை சோதிக்க மாதிரி சோதனை தரவு காட்டப்படுகிறது.',
+  sampleBadge: 'மாதிரி சோதனை வேலை',
+  seedRealTestJobsBtn: 'தரவுத்தளத்தில் 4 சோதனை வேலைகளைச் சேர்',
+  quickPickCityLabel: 'விரைவு நகரம்:',
+  subCategoryField: 'வேலை துணை வகை',
+  shiftPresetField: 'வேலை நேரம் தேர்ந்தெடு',
+  customOptionLabel: 'நீங்களே நேரத்தை எழுதுங்கள்',
+  numberOfDaysField: 'எத்தனை நாட்கள் வேலை?',
+  endDateField: 'கடைசி வேலை தேதி',
+  daysCountSuffix: 'நாட்கள்',
+  totalMultiDayBudget: '{days} நாட்களுக்கு மொத்தம்: ₹{total}',
+  pincodeField: 'பின் குறியீடு (6 இலக்கம்)',
+  pincodePlaceholder: 'எ.கா: 829122 அல்லது 400058',
+  cityDropdownLabel: 'நகரம் தேர்வு',
+  localityDropdownLabel: 'சந்தை / பகுதி தேர்வு',
+  selectCityOption: '-- நகரத்தைத் தேர்ந்தெடுக்கவும் --',
+  selectLocalityOption: '-- பகுதியைத் தேர்ந்தெடுக்கவும் --',
+  recentUsedLabel: 'முன்பு பயன்படுத்தியது',
+  useLastShopBtn: 'முந்தைய கடை & இடத்தை நிரப்பு',
+  placeSuggestionsHint: 'பொருந்தும் இடங்கள் (குறைக்க மேலும் தட்டச்சு செய்க):',
+  applyFairWageBtn: 'நியாய ஊதியம் ₹{amount} பயன்படுத்து',
+  recenterGpsBtn: 'GPS இடத்திற்குச் செல்',
+  workerModeBadge: 'தொழிலாளர் நிலை · வேலை தேடு',
+  shopperModeBadge: 'கடைக்காரர் நிலை · ஆட்கள் தேர்வு',
+  switchToWorkerBtn: 'தொழிலாளர் நிலைக்கு மாறு',
+  switchToShopperBtn: 'கடைக்காரர் நிலைக்கு மாறு',
+  withinRadiusLabel: '{km} கி.மீக்குள்',
+  allDistancesOption: 'அனைத்து தூரம்',
+  addToGoogleCalendarBtn: 'Google Calendar-இல் சேர்',
+  payBasisFilterLabel: 'சம்பள முறை',
+  workTypeFilterLabel: 'வேலை வகை',
+  whenFilterLabel: 'வேலை தேதி',
+  selectLocalityFromPin: 'PIN {pin} பகுதியைத் தேர்ந்தெடுக்கவும்',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',
     day_after: 'நாளை மறுநாள்',
     specific_date: 'குறிப்பிட்ட / பண்டிகை தேதி',
+    date_range: 'பல நாட்கள் வேலை',
   },
   wageTypes: {
     daily: 'நாள் ஒன்றுக்கு',

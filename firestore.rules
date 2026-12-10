@@ -87,9 +87,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'employerId', 'employerName', 'shopName', 'title', 'description',
-          'category', 'wageAmount', 'wageType', 'scheduleType', 'workDate',
-          'shiftHours', 'city', 'area', 'lat', 'lng', 'geohash', 'locationLabel',
-          'workersNeeded', 'showPhone',
+          'category', 'subCategory', 'wageAmount', 'wageType', 'scheduleType', 'workDate',
+          'endDate', 'numberOfDays', 'shiftHours', 'city', 'area', 'pincode',
+          'lat', 'lng', 'geohash', 'locationLabel', 'workersNeeded', 'showPhone',
           'contactPhone', 'status', 'createdAt', 'updatedAt'
         ])
         && (!hasAnyJobLocationField(data) || (hasAllJobLocationFields(data) && isValidJobLocation(data)))
@@ -99,19 +99,47 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 100
         && data.description is string && data.description.size() >= 10 && data.description.size() <= 1000
         && data.category in ['shop_helper', 'loading', 'delivery', 'cleaning', 'festival_staff', 'sales', 'packaging', 'kitchen', 'security', 'other']
+        && (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 60))
         && data.wageAmount is number && data.wageAmount > 0 && data.wageAmount <= 500000
         && data.wageType in ['daily', 'hourly', 'monthly', 'festival']
-        && data.scheduleType in ['today', 'tomorrow', 'day_after', 'specific_date']
+        && data.scheduleType in ['today', 'tomorrow', 'day_after', 'specific_date', 'date_range']
         && data.workDate is string && data.workDate.size() == 10 && data.workDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (!('endDate' in data) || (data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('numberOfDays' in data) || (data.numberOfDays is int && data.numberOfDays >= 1 && data.numberOfDays <= 90))
         && data.shiftHours is string && data.shiftHours.size() >= 1 && data.shiftHours.size() <= 60
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
         && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && (!('pincode' in data) || (data.pincode is string && data.pincode.size() <= 10))
         && data.workersNeeded is int && data.workersNeeded >= 1 && data.workersNeeded <= 50
         && data.showPhone is bool
         && data.contactPhone is string && data.contactPhone.size() <= 20
-        && (!data.showPhone || data.contactPhone.size() >= 7)
         && data.status in ['open', 'filled', 'closed']
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJobContact(data, jobId) {
+      return data.keys().hasAll(['jobId', 'employerId', 'contactPhone', 'updatedAt'])
+        && data.keys().hasOnly(['jobId', 'employerId', 'contactPhone', 'updatedAt'])
+        && data.jobId is string && data.jobId == jobId && isValidId(data.jobId)
+        && data.employerId is string && isValidId(data.employerId)
+        && data.contactPhone is string && data.contactPhone.size() >= 7 && data.contactPhone.size() <= 20
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedJob(data, jobId) {
+      return data.keys().hasAll(['jobId', 'createdAt'])
+        && data.keys().hasOnly(['jobId', 'createdAt'])
+        && data.jobId is string && data.jobId == jobId && isValidId(data.jobId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJobRateLimit(data, userId) {
+      return data.keys().hasAll(['uid', 'windowStart', 'count', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'windowStart', 'count', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.windowStart is timestamp
+        && data.count is int && data.count >= 1 && data.count <= 5
         && data.updatedAt is timestamp;
     }
 
@@ -227,11 +255,65 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+
+      match /savedJobs/{jobId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(jobId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(jobId)
+          && isValidSavedJob(incoming(), jobId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/jobs/$(jobId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(jobId);
+      }
+
+      match /rateLimits/jobPosts {
+        allow get: if isOwner(userId) && isValidId(userId);
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidJobRateLimit(incoming(), userId)
+          && incoming().count == 1
+          && incoming().windowStart == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidJobRateLimit(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['windowStart', 'count', 'updatedAt'])
+          && (
+            (
+              request.time < existing().windowStart + duration.value(24, 'h')
+              && incoming().windowStart == existing().windowStart
+              && incoming().count == existing().count + 1
+              && incoming().count <= 5
+            )
+            ||
+            (
+              request.time >= existing().windowStart + duration.value(24, 'h')
+              && incoming().windowStart == request.time
+              && incoming().count == 1
+            )
+          );
+
+        allow delete: if false;
+      }
     }
 
     match /jobs/{jobId} {
-      allow get: if isSignedIn() && isValidId(jobId) && (resource == null || existing().status == 'open' || existing().employerId == request.auth.uid);
-      allow list: if isSignedIn() && (resource.data.status == 'open' || resource.data.employerId == request.auth.uid);
+      allow get: if isValidId(jobId) && (resource == null || existing().status == 'open' || (isSignedIn() && existing().employerId == request.auth.uid));
+      allow list: if resource.data.status == 'open' || (isSignedIn() && resource.data.employerId == request.auth.uid);
 
       allow create: if isVerifiedUser()
         && isValidId(jobId)
@@ -239,9 +321,28 @@ service cloud.firestore {
         && hasAllJobLocationFields(incoming())
         && isValidJobLocation(incoming())
         && incoming().employerId == request.auth.uid
+        && incoming().contactPhone == ''
         && incoming().status == 'open'
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          (
+            !exists(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts)
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts)
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts).data.count == 1
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts).data.updatedAt == request.time
+          )
+          ||
+          (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts)
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts).data.updatedAt == request.time
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts).data.count <= 5
+            && (
+              getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts).data.count == get(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts).data.count + 1
+              || getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rateLimits/jobPosts).data.windowStart == request.time
+            )
+          )
+        );
 
       allow update: if isVerifiedUser()
         && isValidId(jobId)
@@ -253,9 +354,9 @@ service cloud.firestore {
         && existing().status != 'closed'
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'employerName', 'shopName', 'title', 'description', 'category',
-            'wageAmount', 'wageType', 'scheduleType', 'workDate', 'shiftHours',
-            'city', 'area', 'lat', 'lng', 'geohash', 'locationLabel',
+            'employerName', 'shopName', 'title', 'description', 'category', 'subCategory',
+            'wageAmount', 'wageType', 'scheduleType', 'workDate', 'endDate', 'numberOfDays',
+            'shiftHours', 'city', 'area', 'pincode', 'lat', 'lng', 'geohash', 'locationLabel',
             'workersNeeded', 'showPhone', 'contactPhone', 'updatedAt'
           ])
           ||
@@ -269,14 +370,53 @@ service cloud.firestore {
         && isValidId(jobId)
         && existing().employerId == request.auth.uid;
 
-      match /translations/{lang} {
+      match /contact/info {
         allow get: if isSignedIn()
           && isValidId(jobId)
+          && exists(/databases/$(database)/documents/jobs/$(jobId))
+          && (
+            get(/databases/$(database)/documents/jobs/$(jobId)).data.showPhone == true
+            || get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid
+          );
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidId(jobId)
+          && isValidJobContact(incoming(), jobId)
+          && incoming().employerId == request.auth.uid
+          && incoming().updatedAt == request.time
+          && (
+            (
+              exists(/databases/$(database)/documents/jobs/$(jobId))
+              && get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid
+            )
+            ||
+            (
+              existsAfter(/databases/$(database)/documents/jobs/$(jobId))
+              && getAfter(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid
+            )
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(jobId)
+          && isValidJobContact(incoming(), jobId)
+          && incoming().employerId == existing().employerId
+          && incoming().employerId == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['contactPhone', 'updatedAt']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(jobId)
+          && existing().employerId == request.auth.uid;
+      }
+
+      match /translations/{lang} {
+        allow get: if isValidId(jobId)
           && lang in ['en', 'hi', 'mr', 'bn', 'ta']
           && exists(/databases/$(database)/documents/jobs/$(jobId))
           && (
             get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'open'
-            || get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid
+            || (isSignedIn() && get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid)
           );
         allow list: if false;
 

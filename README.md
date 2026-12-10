@@ -14,3 +14,19 @@ For server-side geohash range queries on `jobs`, create the following composite 
 
 - Collection: `jobs`
 - Fields: `status` (Ascending), `geohash` (Ascending)
+
+## Guest Browsing & Phone Privacy Protection
+
+- **Browse Before Sign-Up**: Signed-out visitors land directly on the **Work Board** with full access to live GPS nearby search (10 / 20 / 30 km), manual area search (`/api/geocode` and `/api/reverse-geocode` with per-IP rate limiting for guests), job details, cached translations, and the interactive map view.
+- **Public Open Jobs vs. Protected User Data**: `firestore.rules` permits unauthenticated `get` and `list` access **only** for `jobs` with `status == 'open'` (and their cached `/jobs/{jobId}/translations/{lang}` subdocuments). Applications, chats, messages, private user docs (`/users/{id}/private/info`), and closed/paused/draft/cancelled jobs remain strictly authenticated and participant-scoped.
+- **Phone Number Isolation (`/jobs/{jobId}/contact/info`)**: Because public `open` job documents are readable without login, exposing `contactPhone` directly on `/jobs/{jobId}` would allow unauthenticated scraping. New job posts leave `contactPhone: ""` on the public job document and store the phone number inside `/jobs/{jobId}/contact/info` (written atomically via `writeBatch`). Firestore rules allow `get` on that subdocument **only** for signed-in users (`isSignedIn()`) when `showPhone == true` (or by the employer), with `list` disabled. Guests see `"Sign in to see phone"`, while signed-in users tap **Show phone** to fetch and call.
+- **Action-Gated Auth & Bookmarks**: Only **Apply**, **Chat**, **Call / Show phone**, **Save**, **Activity**, **Messages**, and **Publishing a post** require sign-in. Tapping any of those while signed out opens `AuthModal` with a clear reason and returns the user to the same job or resumes publishing after login. Signed-in users can also bookmark jobs in `/users/{userId}/savedJobs/{jobId}`.
+
+## Low-Friction Job Posting & Anti-Spam Rate Limits
+
+- **Fill Draft Before Sign-In**: Shopkeepers can open **Post Work** while signed out and fill out the complete form (with automatic `sessionStorage` + memory draft persistence and live map/geocoding support).
+- **Phone OTP Publish & Auto-Publish**: Tapping **Publish Work Post** while signed out validates the draft, opens `AuthModal` directly on **Phone OTP** (pre-filled with their shop phone if entered), auto-creates a minimal shopper profile if needed, atomically publishes the job, clears the draft, and shows a live confirmation screen.
+- **How `isVerifiedUser()` Works for Phone Auth**: `firestore.rules` defines `isVerifiedUser()` as `request.auth.token.email_verified == true || ('phone_number' in request.auth.token && request.auth.token.phone_number != null)`. Because Firebase Phone OTP proves possession of the phone number via `phone_number` in the ID token without issuing an `email_verified` claim, phone-authenticated shopkeepers satisfy `isVerifiedUser()` cleanly while unverified email accounts remain blocked.
+- **Daily Anti-Spam Cap (Max 5 Jobs / User / Day)**: Every `/jobs/{jobId}` creation must atomically create or increment `/users/{userId}/rateLimits/jobPosts` inside the same `writeBatch` (`existsAfter`/`getAfter`). Rules strictly reject a 6th job within the active 24-hour `windowStart` window, forbid resetting `windowStart` early, and disable `delete` on `rateLimits/jobPosts`.
+
+

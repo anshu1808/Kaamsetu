@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { X } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -29,6 +29,15 @@ export function ApplyModal({
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!job) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [job, onClose]);
 
   if (!job) return null;
 
@@ -70,11 +79,15 @@ export function ApplyModal({
 
   return (
     <div
+      onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6"
+      >
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">{t.applyModalTitle}</h2>

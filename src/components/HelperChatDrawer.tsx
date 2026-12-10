@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Send, ShieldCheck, X } from 'lucide-react';
 import { TranslationDict } from '../i18n';
 import { aiAskHelperChat } from '../services/aiClient';
@@ -7,11 +7,13 @@ import { VoiceMicButton } from './VoiceMicButton';
 
 interface HelperChatDrawerProps {
   isOpen: boolean;
+  isSignedIn: boolean;
   language: LanguageCode;
   role: UserRole;
   jobContext: JobPosting | null;
   t: TranslationDict;
   onClose: () => void;
+  onRequireAuth?: () => void;
 }
 
 interface HelperTurn {
@@ -23,22 +25,37 @@ interface HelperTurn {
 
 export function HelperChatDrawer({
   isOpen,
+  isSignedIn,
   language,
   role,
   jobContext,
   t,
   onClose,
+  onRequireAuth,
 }: HelperChatDrawerProps) {
   const [turns, setTurns] = useState<HelperTurn[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const askQuestion = async (questionText: string) => {
     const q = questionText.trim();
     if (!q || busy) return;
+    if (!isSignedIn) {
+      onRequireAuth?.();
+      return;
+    }
 
     setErrorMsg(null);
     const userTurn: HelperTurn = {
@@ -85,12 +102,16 @@ export function HelperChatDrawer({
 
   return (
     <div
+      onClick={onClose}
       className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="helper-drawer-title"
     >
-      <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col"
+      >
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-teal-800">

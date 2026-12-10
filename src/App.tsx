@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   endAt,
   getDoc,
@@ -13,11 +14,15 @@ import {
   serverTimestamp,
   setDoc,
   startAt,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
   AlertTriangle,
+  Bookmark,
   Briefcase,
+  CheckCircle2,
+  Database,
   Globe,
   List,
   Loader2,
@@ -26,11 +31,13 @@ import {
   Map as MapIcon,
   MapPin,
   MessageSquare,
+  Phone,
   PlusCircle,
   Search,
   ShieldCheck,
   UserCircle2,
   ClipboardList,
+  X,
 } from 'lucide-react';
 import {
   auth,
@@ -55,19 +62,45 @@ import {
 } from './types';
 import { AuthModal } from './components/AuthModal';
 import { OnboardingModal } from './components/OnboardingModal';
-import { LandingView } from './components/LandingView';
-import { JobCard } from './components/JobCard';
+import { GatedJobAction, JobCard } from './components/JobCard';
+import { JobDetailsModal } from './components/JobDetailsModal';
 import { JobsMapView, JobWithDistance } from './components/JobsMapView';
-import { PostJobForm } from './components/PostJobForm';
+import {
+  clearPendingJobDraftFlag,
+  hasPendingJobDraftPublish,
+  PostJobForm,
+} from './components/PostJobForm';
 import { ApplyModal } from './components/ApplyModal';
 import { ActivityView } from './components/ActivityView';
 import { ChatView } from './components/ChatView';
 import { HelperChatDrawer } from './components/HelperChatDrawer';
-import { geocodeAddressClient } from './services/aiClient';
+import { INDIA_CITY_DIRECTORY } from './data/indiaLocations';
+import { buildSampleTestJobs } from './data/sampleJobs';
+import {
+  autocompletePlacesClient,
+  geocodeAddressClient,
+  PlaceSuggestion,
+  reverseGeocodeClient,
+} from './services/aiClient';
 import { sanitizeText } from './utils/dates';
 import { computeDistanceKm, getGeohashBounds } from './utils/geo';
+import {
+  getRecentPlaces,
+  saveFieldHistory,
+  saveRecentPlace,
+} from './utils/inputHistory';
+import { AutocompleteInput } from './components/AutocompleteInput';
 
 type ActiveTab = 'board' | 'post' | 'activity' | 'messages';
+
+type PendingGuestAction =
+  | { type: 'apply'; job: JobPosting }
+  | { type: 'chat'; job: JobPosting }
+  | { type: 'call'; job: JobPosting }
+  | { type: 'save'; job: JobPosting }
+  | { type: 'post' }
+  | { type: 'activity' }
+  | { type: 'messages' };
 
 function toMillis(ts: unknown): number {
   if (!ts) return 0;
@@ -91,12 +124,19 @@ export default function App() {
   const [profileLoading, setProfileLoading] = useState(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authReason, setAuthReason] = useState<string | null>(null);
+  const [authDefaultMethod, setAuthDefaultMethod] = useState<'google' | 'phone' | 'email'>('google');
+  const [authPrefillPhone, setAuthPrefillPhone] = useState<string>('');
   const [pendingRole, setPendingRole] = useState<UserRole>('worker');
+  const [pendingAction, setPendingAction] = useState<PendingGuestAction | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [loginKind, setLoginKind] = useState<'first_time' | 'returning' | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('board');
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [applyTargetJob, setApplyTargetJob] = useState<JobPosting | null>(null);
+  const [detailsJob, setDetailsJob] = useState<JobPosting | null>(null);
+  const [autoRevealDetailsPhone, setAutoRevealDetailsPhone] = useState(false);
 
   // Live Firestore collections
   const [openJobs, setOpenJobs] = useState<JobPosting[]>([]);
@@ -105,19 +145,23 @@ export default function App() {
   const [incomingApplications, setIncomingApplications] = useState<JobApplication[]>([]);
   const [workerChats, setWorkerChats] = useState<ChatThread[]>([]);
   const [employerChats, setEmployerChats] = useState<ChatThread[]>([]);
+  const [savedJobIds, setSavedJobIds] = useState<Set<string>>(new Set());
 
   // Job board filters & AI helpers
   const [searchQuery, setSearchQuery] = useState('');
   const [scheduleFilter, setScheduleFilter] = useState<'all' | ScheduleType>('all');
-  const [wageFilter, setWageFilter] = useState<'all' | WageType>('all');
+  const [selectedWageTypes, setSelectedWageTypes] = useState<WageType[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<'all' | JobCategory>('all');
+  const [savedOnlyFilter, setSavedOnlyFilter] = useState(false);
+  const [useSamplePreview, setUseSamplePreview] = useState(false);
+  const sampleJobs = useMemo(() => buildSampleTestJobs(), []);
   const [autoTranslate, setAutoTranslate] = useState(false);
   const [helperOpen, setHelperOpen] = useState(false);
   const [helperJobContext, setHelperJobContext] = useState<JobPosting | null>(null);
 
   // Nearby work & live location (worker coordinates stay strictly in browser memory)
   const [nearbyActive, setNearbyActive] = useState(false);
-  const [radiusKm, setRadiusKm] = useState<10 | 20 | 30>(10);
+  const [radiusKm, setRadiusKm] = useState<number>(15);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [workerCoords, setWorkerCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [queryCenter, setQueryCenter] = useState<{ lat: number; lng: number } | null>(null);
@@ -129,11 +173,14 @@ export default function App() {
   >('idle');
   const [showManualArea, setShowManualArea] = useState(false);
   const [manualAreaInput, setManualAreaInput] = useState('');
+  const [manualAreaSuggestions, setManualAreaSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [manualSuggestionsOpen, setManualSuggestionsOpen] = useState(false);
   const [manualAreaLoading, setManualAreaLoading] = useState(false);
   const [manualAreaError, setManualAreaError] = useState<string | null>(null);
   const [nearbyJobs, setNearbyJobs] = useState<JobPosting[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [indexWarningUrl, setIndexWarningUrl] = useState<string | null>(null);
+  const manualAreaBoxRef = useRef<HTMLDivElement | null>(null);
 
   const handleLanguageChange = (lang: LanguageCode) => {
     setLanguage(lang);
@@ -148,28 +195,28 @@ export default function App() {
       if (!firebaseUser) {
         setProfile(null);
         setPrivateInfo(null);
-        setOpenJobs([]);
+        setLoginKind(null);
+        setOnboardingOpen(false);
         setMyJobs([]);
         setMyApplications([]);
         setIncomingApplications([]);
         setWorkerChats([]);
         setEmployerChats([]);
-        setNearbyActive(false);
-        setWorkerCoords(null);
-        setQueryCenter(null);
-        queryCenterRef.current = null;
-        setGpsWatching(false);
-        setGpsStatus('idle');
-        setNearbyJobs([]);
-        setManualAreaLabel(null);
-        setIndexWarningUrl(null);
+        setSavedJobIds(new Set());
+        setSavedOnlyFilter(false);
+        setActiveTab('board');
+        setActiveChatId(null);
+        setApplyTargetJob(null);
       }
     });
     return unsub;
   }, []);
 
-  // Load user profile + private info once signed in
-  const loadUserProfile = async (uid: string) => {
+  // Load user profile + private info once signed in and detect first-time vs returning account
+  const loadUserProfile = async (
+    uid: string,
+    source: 'login' | 'saved' = 'login'
+  ) => {
     setProfileLoading(true);
     try {
       const pubRef = doc(db, 'users', uid);
@@ -188,22 +235,41 @@ export default function App() {
         handleFirestoreError(err, OperationType.GET, `users/${uid}/private/info`);
       }
 
+      const privData =
+        privSnap && privSnap.exists()
+          ? (privSnap.data() as UserPrivateInfo)
+          : null;
+      setPrivateInfo(privData);
+
+      const hasValidPhone =
+        !!privData?.phone && privData.phone.replace(/\D/g, '').length >= 7;
+
       if (pubSnap && pubSnap.exists()) {
         const data = pubSnap.data() as UserPublicProfile;
         setProfile(data);
         if (data.preferredLanguage && TRANSLATIONS[data.preferredLanguage]) {
           handleLanguageChange(data.preferredLanguage);
         }
-        setOnboardingOpen(false);
+        if (hasValidPhone) {
+          setOnboardingOpen(false);
+          setLoginKind(source === 'saved' ? 'first_time' : 'returning');
+          setActiveTab((prev) => {
+            if (data.role === 'shopper' && prev === 'board') return 'post';
+            if (data.role === 'worker' && prev === 'post') return 'board';
+            return prev;
+          });
+        } else {
+          setLoginKind('first_time');
+          if (!hasPendingJobDraftPublish()) {
+            setOnboardingOpen(true);
+          }
+        }
       } else {
         setProfile(null);
-        setOnboardingOpen(true);
-      }
-
-      if (privSnap && privSnap.exists()) {
-        setPrivateInfo(privSnap.data() as UserPrivateInfo);
-      } else {
-        setPrivateInfo(null);
+        setLoginKind('first_time');
+        if (!hasPendingJobDraftPublish()) {
+          setOnboardingOpen(true);
+        }
       }
     } finally {
       setProfileLoading(false);
@@ -211,6 +277,50 @@ export default function App() {
   };
 
   const uid = user?.uid || null;
+  const activeRole: UserRole | null = user ? profile?.role || pendingRole : null;
+  const isShopperMode = activeRole === 'shopper';
+  const isWorkerMode = activeRole === 'worker';
+
+  // Strictly enforce role separation on active tab
+  useEffect(() => {
+    if (isShopperMode && activeTab === 'board') {
+      setActiveTab('post');
+    } else if (isWorkerMode && activeTab === 'post') {
+      setActiveTab('board');
+    }
+  }, [isShopperMode, isWorkerMode, activeTab]);
+
+  // Progressive location autocomplete for Work Board manual area fallback
+  useEffect(() => {
+    const q = manualAreaInput.trim();
+    if (q.length < 2) {
+      setManualAreaSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await autocompletePlacesClient(q, '', 10);
+        if (!cancelled) setManualAreaSuggestions(res.suggestions || []);
+      } catch {
+        if (!cancelled) setManualAreaSuggestions([]);
+      }
+    }, 240);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [manualAreaInput]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (manualAreaBoxRef.current && !manualAreaBoxRef.current.contains(e.target as Node)) {
+        setManualSuggestionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   useEffect(() => {
     if (!authReady || !uid) return;
@@ -218,9 +328,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, uid]);
 
-  // Live Firestore listeners (only when authenticated)
+  // Public open-jobs listener (works for both signed-out visitors and signed-in users)
   useEffect(() => {
-    if (!authReady || !uid) return;
+    if (!authReady) return;
 
     const unsubOpenJobs = onSnapshot(
       query(collection(db, 'jobs'), where('status', '==', 'open'), limit(50)),
@@ -232,6 +342,15 @@ export default function App() {
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'jobs')
     );
+
+    return () => {
+      unsubOpenJobs();
+    };
+  }, [authReady]);
+
+  // Per-user Firestore listeners (only attached when authenticated)
+  useEffect(() => {
+    if (!authReady || !uid) return;
 
     const unsubMyJobs = onSnapshot(
       query(collection(db, 'jobs'), where('employerId', '==', uid), limit(50)),
@@ -286,19 +405,27 @@ export default function App() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'chats')
     );
 
+    const unsubSavedJobs = onSnapshot(
+      query(collection(db, 'users', uid, 'savedJobs'), limit(50)),
+      (snap) => {
+        setSavedJobIds(new Set(snap.docs.map((d) => d.id)));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/savedJobs`)
+    );
+
     return () => {
-      unsubOpenJobs();
       unsubMyJobs();
       unsubMyApps();
       unsubIncomingApps();
       unsubWorkerChats();
       unsubEmployerChats();
+      unsubSavedJobs();
     };
   }, [authReady, uid]);
 
-  // Watch live GPS only while Work Board is open and GPS mode is active (never write to Firestore)
+  // Watch live GPS only while Work Board is open and GPS mode is active (works signed-in or signed-out; never writes to Firestore)
   useEffect(() => {
-    if (!authReady || !uid || activeTab !== 'board' || !gpsWatching) return;
+    if (!authReady || activeTab !== 'board' || !gpsWatching) return;
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       setGpsStatus('unavailable');
       setGpsWatching(false);
@@ -319,6 +446,13 @@ export default function App() {
           const nextCenter = { lat: nextLat, lng: nextLng };
           queryCenterRef.current = nextCenter;
           setQueryCenter(nextCenter);
+          reverseGeocodeClient(nextLat, nextLng)
+            .then((geo) => {
+              if (geo?.label) setManualAreaLabel(geo.label);
+            })
+            .catch(() => {
+              // ignore label lookup failure
+            });
         }
       },
       (err) => {
@@ -336,11 +470,11 @@ export default function App() {
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [authReady, uid, activeTab, gpsWatching]);
+  }, [authReady, activeTab, gpsWatching]);
 
-  // Parallel geohashQueryBounds queries when Near Me is active
+  // Parallel geohashQueryBounds queries when Near Me is active (works signed-in or signed-out)
   useEffect(() => {
-    if (!authReady || !uid || !nearbyActive || !queryCenter) {
+    if (!authReady || !nearbyActive || !queryCenter) {
       setNearbyJobs([]);
       return;
     }
@@ -396,7 +530,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, uid, nearbyActive, queryCenter, radiusKm]);
+  }, [authReady, nearbyActive, queryCenter, radiusKm]);
 
   const handleStartLiveLocation = () => {
     setManualAreaError(null);
@@ -411,8 +545,8 @@ export default function App() {
     setNearbyActive(true);
   };
 
-  const handleSelectRadius = (r: 10 | 20 | 30) => {
-    setRadiusKm(r);
+  const handleSliderRadiusChange = (nextKm: number) => {
+    setRadiusKm(nextKm);
     if (workerCoords) {
       setNearbyActive(true);
     } else {
@@ -424,6 +558,34 @@ export default function App() {
     setNearbyActive(false);
   };
 
+  const handleSelectManualPlace = (place: PlaceSuggestion) => {
+    setGpsWatching(false);
+    setGpsStatus('idle');
+    setManualAreaError(null);
+    const nextCenter = { lat: place.lat, lng: place.lng };
+    setWorkerCoords(nextCenter);
+    queryCenterRef.current = nextCenter;
+    setQueryCenter(nextCenter);
+    setManualAreaLabel(place.fullLabel);
+    setManualAreaInput(place.fullLabel);
+    setManualSuggestionsOpen(false);
+    setNearbyActive(true);
+    setShowManualArea(false);
+    saveRecentPlace({
+      id: place.id,
+      primaryName: place.primaryName,
+      secondaryLabel: place.secondaryLabel,
+      fullLabel: place.fullLabel,
+      city: place.city,
+      area: place.area,
+      state: place.state,
+      pincode: place.pincode,
+      lat: place.lat,
+      lng: place.lng,
+      placeType: place.source,
+    });
+  };
+
   const handleManualAreaSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const q = manualAreaInput.trim();
@@ -431,16 +593,22 @@ export default function App() {
     setManualAreaLoading(true);
     setManualAreaError(null);
     try {
-      const geo = await geocodeAddressClient(q);
-      setGpsWatching(false);
-      setGpsStatus('idle');
-      const nextCenter = { lat: geo.lat, lng: geo.lng };
-      setWorkerCoords(nextCenter);
-      queryCenterRef.current = nextCenter;
-      setQueryCenter(nextCenter);
-      setManualAreaLabel(geo.label);
-      setNearbyActive(true);
-      setShowManualArea(false);
+      const auto = await autocompletePlacesClient(q, '', 5);
+      if (auto.suggestions.length > 0) {
+        handleSelectManualPlace(auto.suggestions[0]);
+      } else {
+        const geo = await geocodeAddressClient(q);
+        setGpsWatching(false);
+        setGpsStatus('idle');
+        const nextCenter = { lat: geo.lat, lng: geo.lng };
+        setWorkerCoords(nextCenter);
+        queryCenterRef.current = nextCenter;
+        setQueryCenter(nextCenter);
+        setManualAreaLabel(geo.label);
+        setManualSuggestionsOpen(false);
+        setNearbyActive(true);
+        setShowManualArea(false);
+      }
     } catch (err: unknown) {
       setManualAreaError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -458,15 +626,33 @@ export default function App() {
     );
   }, [workerChats, employerChats]);
 
+  const handleQuickPickCity = (city: { label: string; lat: number; lng: number }) => {
+    setGpsWatching(false);
+    setGpsStatus('idle');
+    setManualAreaError(null);
+    const nextCenter = { lat: city.lat, lng: city.lng };
+    setWorkerCoords(nextCenter);
+    queryCenterRef.current = nextCenter;
+    setQueryCenter(nextCenter);
+    setManualAreaLabel(city.label);
+    setNearbyActive(true);
+    setShowManualArea(false);
+  };
+
   const filteredJobs = useMemo<JobWithDistance[]>(() => {
     const q = searchQuery.trim().toLowerCase();
     const useNearbyFilter = nearbyActive && !!workerCoords;
-    const pool = useNearbyFilter && !indexWarningUrl ? nearbyJobs : openJobs;
+    const pool = useSamplePreview
+      ? sampleJobs
+      : useNearbyFilter && !indexWarningUrl
+      ? nearbyJobs
+      : openJobs;
 
     const results: JobWithDistance[] = [];
     for (const job of pool) {
+      if (savedOnlyFilter && user && !savedJobIds.has(job.id)) continue;
       if (scheduleFilter !== 'all' && job.scheduleType !== scheduleFilter) continue;
-      if (wageFilter !== 'all' && job.wageType !== wageFilter) continue;
+      if (selectedWageTypes.length > 0 && !selectedWageTypes.includes(job.wageType)) continue;
       if (categoryFilter !== 'all' && job.category !== categoryFilter) continue;
       if (q) {
         const hay = `${job.title} ${job.description} ${job.shopName} ${job.city} ${job.area} ${job.locationLabel || ''}`.toLowerCase();
@@ -506,6 +692,8 @@ export default function App() {
 
     return results;
   }, [
+    useSamplePreview,
+    sampleJobs,
     openJobs,
     nearbyJobs,
     nearbyActive,
@@ -514,8 +702,11 @@ export default function App() {
     radiusKm,
     searchQuery,
     scheduleFilter,
-    wageFilter,
+    selectedWageTypes,
     categoryFilter,
+    savedOnlyFilter,
+    user,
+    savedJobIds,
   ]);
 
   const openChatThread = async (params: {
@@ -554,16 +745,169 @@ export default function App() {
     setActiveTab('messages');
   };
 
-  const handleOpenAuth = (role: UserRole) => {
+  const handleToggleSaveJob = async (target: JobPosting) => {
+    if (!uid) {
+      openAuthForJobAction(t.signInReasonSave, 'save', target);
+      return;
+    }
+    const saveRef = doc(db, 'users', uid, 'savedJobs', target.id);
+    const savePath = `users/${uid}/savedJobs/${target.id}`;
+    try {
+      if (savedJobIds.has(target.id)) {
+        await deleteDoc(saveRef);
+      } else {
+        await setDoc(saveRef, {
+          jobId: target.id,
+          createdAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, savePath);
+    }
+  };
+
+  const handleOpenAuth = (
+    role: UserRole,
+    reason: string | null = null,
+    method: 'google' | 'phone' | 'email' = 'google',
+    prefillPhone = ''
+  ) => {
     setPendingRole(role);
+    setAuthReason(reason);
+    setAuthDefaultMethod(method);
+    setAuthPrefillPhone(prefillPhone);
     setAuthModalOpen(true);
+  };
+
+  const openAuthForJobAction = (
+    reason: string,
+    action: GatedJobAction,
+    job: JobPosting
+  ) => {
+    setPendingRole('worker');
+    setAuthReason(reason);
+    setAuthDefaultMethod('google');
+    setAuthPrefillPhone('');
+    setPendingAction({ type: action, job });
+    setAuthModalOpen(true);
+  };
+
+  const openAuthForTab = (
+    reason: string,
+    tab: 'post' | 'activity' | 'messages',
+    role: UserRole,
+    method: 'google' | 'phone' | 'email' = 'google',
+    prefillPhone = ''
+  ) => {
+    setPendingRole(role);
+    setAuthReason(reason);
+    setAuthDefaultMethod(method);
+    setAuthPrefillPhone(prefillPhone);
+    setPendingAction({ type: tab });
+    setAuthModalOpen(true);
+  };
+
+  const handleTabNavigation = (tab: ActiveTab) => {
+    if (tab === 'board' && isShopperMode) {
+      setActiveTab('post');
+      return;
+    }
+    if (tab === 'post' && isWorkerMode) {
+      setActiveTab('board');
+      return;
+    }
+    if (tab === 'board' || tab === 'post') {
+      setActiveTab(tab);
+      return;
+    }
+    if (!user) {
+      if (tab === 'activity') openAuthForTab(t.signInReasonActivity, 'activity', 'worker');
+      if (tab === 'messages') openAuthForTab(t.signInReasonMessages, 'messages', 'worker');
+      return;
+    }
+    setActiveTab(tab);
+  };
+
+  // Resume pending guest action on the exact same job once signed in & profile ready
+  useEffect(() => {
+    if (!user || !profile || onboardingOpen || !pendingAction) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    setAuthReason(null);
+
+    if (action.type === 'post' || action.type === 'activity' || action.type === 'messages') {
+      setActiveTab(action.type);
+      return;
+    }
+
+    const job = action.job;
+    setActiveTab('board');
+    setTimeout(() => {
+      document.getElementById(`job-card-${job.id}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 120);
+
+    if (action.type === 'apply') {
+      if (job.employerId !== user.uid) {
+        setApplyTargetJob(job);
+      }
+    } else if (action.type === 'chat') {
+      openChatThread({
+        jobId: job.id,
+        jobTitle: job.title,
+        employerId: job.employerId,
+        employerName: job.employerName,
+        workerId: user.uid,
+        workerName: profile.displayName || user.displayName || user.email || 'Worker',
+      });
+    } else if (action.type === 'call') {
+      setAutoRevealDetailsPhone(true);
+      setDetailsJob(job);
+    } else if (action.type === 'save') {
+      if (!savedJobIds.has(job.id)) {
+        handleToggleSaveJob(job);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, profile, onboardingOpen, pendingAction]);
+
+  const handleCloseRecruitment = async (target: JobPosting) => {
+    if (!uid || target.employerId !== uid) return;
+    const path = `jobs/${target.id}`;
+    try {
+      await updateDoc(doc(db, 'jobs', target.id), {
+        status: 'filled',
+        updatedAt: serverTimestamp(),
+      });
+      if (detailsJob?.id === target.id) {
+        setDetailsJob(null);
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
   };
 
   const handleSignOut = async () => {
     await signOut(auth);
+    setPendingAction(null);
+    setAuthReason(null);
+    setLoginKind(null);
+    setOnboardingOpen(false);
+    setSavedOnlyFilter(false);
     setActiveTab('board');
     setActiveChatId(null);
   };
+
+  const handleCancelRegistration = async () => {
+    setOnboardingOpen(false);
+    clearPendingJobDraftFlag();
+    await handleSignOut();
+  };
+
+  const hasValidSavedPhone =
+    !!privateInfo?.phone && privateInfo.phone.replace(/\D/g, '').length >= 7;
 
   return (
     <div id="top" className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-12">
@@ -575,19 +919,19 @@ export default function App() {
             href="#top"
             onClick={(e) => {
               e.preventDefault();
-              setActiveTab('board');
+              setActiveTab(isShopperMode ? 'post' : 'board');
             }}
             className="text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
             {t.brand}
           </a>
 
-          {/* Zone 2: 4 concise single-line nav links */}
-          {user ? (
-            <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+          {/* Zone 2: Role-specific concise single-line nav links */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            {!isShopperMode && (
               <button
                 type="button"
-                onClick={() => setActiveTab('board')}
+                onClick={() => handleTabNavigation('board')}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   activeTab === 'board'
                     ? 'border-teal-700 text-slate-900 font-semibold'
@@ -596,9 +940,11 @@ export default function App() {
               >
                 {t.navWorkBoard}
               </button>
+            )}
+            {!isWorkerMode && (
               <button
                 type="button"
-                onClick={() => setActiveTab('post')}
+                onClick={() => handleTabNavigation('post')}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   activeTab === 'post'
                     ? 'border-teal-700 text-slate-900 font-semibold'
@@ -607,57 +953,30 @@ export default function App() {
               >
                 {t.navPostWork}
               </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('activity')}
-                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                  activeTab === 'activity'
-                    ? 'border-teal-700 text-slate-900 font-semibold'
-                    : 'border-transparent hover:text-slate-900'
-                }`}
-              >
-                {t.navMyActivity}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('messages')}
-                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                  activeTab === 'messages'
-                    ? 'border-teal-700 text-slate-900 font-semibold'
-                    : 'border-transparent hover:text-slate-900'
-                }`}
-              >
-                {t.navMessages}
-              </button>
-            </nav>
-          ) : (
-            <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-              <a
-                href="#sample-board"
-                className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
-              >
-                {t.navFindWork}
-              </a>
-              <a
-                href="#roles"
-                className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
-              >
-                {t.navHireHelpers}
-              </a>
-              <a
-                href="#how-it-works"
-                className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
-              >
-                {t.navHowItWorks}
-              </a>
-              <a
-                href="#safety"
-                className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
-              >
-                {t.navSafety}
-              </a>
-            </nav>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={() => handleTabNavigation('activity')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                activeTab === 'activity'
+                  ? 'border-teal-700 text-slate-900 font-semibold'
+                  : 'border-transparent hover:text-slate-900'
+              }`}
+            >
+              {t.navMyActivity}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabNavigation('messages')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                activeTab === 'messages'
+                  ? 'border-teal-700 text-slate-900 font-semibold'
+                  : 'border-transparent hover:text-slate-900'
+              }`}
+            >
+              {t.navMessages}
+            </button>
+          </nav>
 
           {/* Zone 3: Single Primary Action */}
           <div className="flex items-center shrink-0">
@@ -712,8 +1031,10 @@ export default function App() {
             <div className="flex items-center gap-4 text-xs text-slate-600">
               {profile && (
                 <span>
-                  {profile.role === 'worker' ? t.iNeedWorkBtn : t.iOfferWorkBtn} ·{' '}
-                  <strong className="text-slate-800">{profile.city}</strong>
+                  <strong className="text-teal-800">
+                    {profile.role === 'shopper' ? t.shopperModeBadge : t.workerModeBadge}
+                  </strong>{' '}
+                  · <strong className="text-slate-800">{profile.city}</strong>
                 </span>
               )}
               <button
@@ -721,7 +1042,11 @@ export default function App() {
                 onClick={() => setOnboardingOpen(true)}
                 className="font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap"
               >
-                {t.switchRoleBtn}
+                {profile?.role === 'shopper'
+                  ? t.switchToWorkerBtn
+                  : profile?.role === 'worker'
+                    ? t.switchToShopperBtn
+                    : t.switchRoleBtn}
               </button>
               <button
                 type="button"
@@ -741,21 +1066,125 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
           <div className="h-48 bg-white border border-slate-200 rounded-2xl animate-pulse" />
         </div>
-      ) : !user ? (
-        <LandingView t={t} onOpenAuth={handleOpenAuth} />
       ) : (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          {profileLoading && !profile ? (
+          {user && profileLoading && !profile ? (
             <div className="h-48 bg-white border border-slate-200 rounded-2xl animate-pulse" />
           ) : (
             <>
-              {activeTab === 'board' && (
+              {activeTab === 'board' && !isShopperMode && (
                 <div className="space-y-5">
-                  {/* Near Me Live Location Bar */}
+                  {!user ? (
+                    <div className="bg-slate-900 text-white rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                        <img
+                          src="/src/assets/images/indian_shopkeeper_hero_1796911109812.jpg"
+                          alt={t.brand}
+                          referrerPolicy="no-referrer"
+                          className="w-full sm:w-44 h-28 object-cover rounded-xl border border-slate-700 shrink-0"
+                        />
+                        <div>
+                          <h1 className="text-lg sm:text-xl font-bold">{t.signedOutBannerTitle}</h1>
+                          <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
+                            {t.signedOutBannerSub}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAuth('worker', null)}
+                          className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          {t.createFreeAccountBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTabNavigation('post')}
+                          className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          {t.navPostWork}
+                        </button>
+                      </div>
+                    </div>
+                  ) : profile ? (
+                    <div className="bg-white border border-teal-200 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                        <img
+                          src="/src/assets/images/indian_worker_team_1796911111100.jpg"
+                          alt={profile.displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-full sm:w-36 h-24 object-cover rounded-xl border border-slate-200 shrink-0"
+                        />
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-teal-800">
+                            <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0" />
+                            <span>{t.workerModeBadge}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{profile.city}</span>
+                            {(privateInfo?.phone || user.phoneNumber) && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-1 font-mono-num">
+                                  <Phone className="w-3 h-3" />
+                                  {privateInfo?.phone || user.phoneNumber}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <h1 className="text-lg sm:text-xl font-bold text-slate-900 mt-1">
+                            {(loginKind === 'first_time'
+                              ? t.firstTimeWelcomeTitle
+                              : t.returningWelcomeTitle
+                            ).replace('{name}', profile.displayName)}
+                          </h1>
+                          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                            {t.signedInDashboardSub}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleTabNavigation('activity')}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          <ClipboardList className="w-4 h-4 shrink-0" />
+                          <span>{t.navMyActivity}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTabNavigation('messages')}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          <MessageSquare className="w-4 h-4 text-teal-700 shrink-0" />
+                          <span>{t.navMessages}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setOnboardingOpen(true)}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          <UserCircle2 className="w-4 h-4 shrink-0" />
+                          <span>{t.editProfilePhoneBtn}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSignOut}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          <LogOut className="w-4 h-4 shrink-0" />
+                          <span>{t.signOut}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {/* Near Me Live Location Bar: GPS + Range Slider + View Toggle */}
                   <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 mr-1">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
                           <MapPin className="w-4 h-4 text-teal-700" />
                           <span>{t.nearMeTitle}</span>
                         </span>
@@ -781,44 +1210,46 @@ export default function App() {
                           </span>
                         </button>
 
-                        {([10, 20, 30] as const).map((r) => (
-                          <button
-                            key={r}
-                            type="button"
-                            onClick={() => handleSelectRadius(r)}
-                            className={`min-h-[40px] px-3 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap font-mono-num ${
-                              nearbyActive && radiusKm === r
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            {r} {t.radiusKm}
-                          </button>
-                        ))}
-
-                        <button
-                          type="button"
-                          onClick={handleShowAll}
-                          className={`min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
-                            !nearbyActive
-                              ? 'bg-slate-900 text-white'
-                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                          }`}
-                        >
-                          {t.showAllJobsBtn}
-                        </button>
-
                         <button
                           type="button"
                           onClick={() => setShowManualArea((prev) => !prev)}
-                          className="min-h-[40px] px-3 py-2 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
+                          className="min-h-[40px] px-3 py-2 text-xs font-semibold text-teal-800 bg-slate-100 hover:bg-slate-200 rounded-xl whitespace-nowrap"
                         >
                           {t.setAreaBtn}
                         </button>
+
+                        {/* Clean Line & Circle Radius Range Slider */}
+                        <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 min-h-[40px]">
+                          <input
+                            type="range"
+                            min={5}
+                            max={50}
+                            step={5}
+                            value={radiusKm}
+                            aria-label={t.withinRadiusLabel.replace('{km}', String(radiusKm))}
+                            onChange={(e) => handleSliderRadiusChange(Number(e.target.value))}
+                            className="w-28 sm:w-36 accent-teal-700 cursor-pointer"
+                          />
+                          <span className="text-xs font-semibold text-slate-800 font-mono-num whitespace-nowrap">
+                            {nearbyActive
+                              ? t.withinRadiusLabel.replace('{km}', String(radiusKm))
+                              : t.allDistancesOption}
+                          </span>
+                          {nearbyActive && (
+                            <button
+                              type="button"
+                              onClick={handleShowAll}
+                              title={t.allDistancesOption}
+                              className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 underline whitespace-nowrap"
+                            >
+                              {t.allDistancesOption}
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       {/* List / Map View Toggle */}
-                      <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl">
+                      <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl self-start lg:self-auto">
                         <button
                           type="button"
                           onClick={() => setViewMode('list')}
@@ -862,30 +1293,106 @@ export default function App() {
                     )}
 
                     {(showManualArea || gpsStatus === 'denied' || gpsStatus === 'unavailable') && (
-                      <form onSubmit={handleManualAreaSubmit} className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          value={manualAreaInput}
-                          onChange={(e) => setManualAreaInput(e.target.value)}
-                          placeholder={t.manualAreaFallback}
-                          className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
-                        />
-                        <button
-                          type="submit"
-                          disabled={manualAreaLoading || !manualAreaInput.trim()}
-                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-xl whitespace-nowrap"
-                        >
-                          {manualAreaLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                          <span>{t.setAreaBtn}</span>
-                        </button>
-                      </form>
+                      <div className="space-y-2.5" ref={manualAreaBoxRef}>
+                        <div className="relative">
+                          <form onSubmit={handleManualAreaSubmit} className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={manualAreaInput}
+                              onFocus={() => setManualSuggestionsOpen(true)}
+                              onChange={(e) => {
+                                setManualAreaInput(e.target.value);
+                                setManualSuggestionsOpen(true);
+                              }}
+                              placeholder={t.manualAreaFallback}
+                              className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
+                            />
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                const picked = INDIA_CITY_DIRECTORY.find(
+                                  (c) => c.city === e.target.value
+                                );
+                                if (picked) {
+                                  handleQuickPickCity({
+                                    label: `${picked.city}, ${picked.state}`,
+                                    lat: picked.lat,
+                                    lng: picked.lng,
+                                  });
+                                }
+                              }}
+                              className="px-3 py-2.5 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                            >
+                              <option value="">{t.selectCityOption}</option>
+                              {INDIA_CITY_DIRECTORY.map((c) => (
+                                <option key={c.city} value={c.city}>
+                                  {c.city} ({c.state})
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="submit"
+                              disabled={manualAreaLoading || !manualAreaInput.trim()}
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-xl whitespace-nowrap"
+                            >
+                              {manualAreaLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                              <span>{t.setAreaBtn}</span>
+                            </button>
+                          </form>
+
+                          {manualSuggestionsOpen &&
+                            (manualAreaInput.trim().length >= 2
+                              ? manualAreaSuggestions.length > 0
+                              : getRecentPlaces().length > 0) && (
+                              <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden max-h-60 overflow-y-auto">
+                                <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500">
+                                  {manualAreaInput.trim().length < 2
+                                    ? t.recentUsedLabel
+                                    : `${t.placeSuggestionsHint} (${manualAreaSuggestions.length})`}
+                                </div>
+                                {(manualAreaInput.trim().length < 2
+                                  ? getRecentPlaces().map((r) => ({
+                                      ...r,
+                                      source: 'directory' as const,
+                                    }))
+                                  : manualAreaSuggestions
+                                ).map((place) => (
+                                  <button
+                                    key={place.id}
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      handleSelectManualPlace(place);
+                                    }}
+                                    className="w-full text-left px-3.5 py-2.5 hover:bg-teal-50 border-b border-slate-100 last:border-b-0 flex items-start gap-2.5 transition-colors"
+                                  >
+                                    <MapPin className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-xs font-semibold text-slate-900 truncate">
+                                        {place.primaryName}
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 truncate">
+                                        {place.secondaryLabel}
+                                      </div>
+                                    </div>
+                                    {place.pincode && (
+                                      <span className="text-[10px] font-mono-num font-semibold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded shrink-0">
+                                        {place.pincode}
+                                      </span>
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                        </div>
+                      </div>
                     )}
 
                     {manualAreaError && (
                       <p className="text-xs text-red-700">{manualAreaError}</p>
                     )}
 
-                    {indexWarningUrl && nearbyActive && (
+                    {indexWarningUrl && nearbyActive && !useSamplePreview && (
                       <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
                         Firestore index for geohash nearby search is not built yet. Showing client-filtered results.{' '}
                         {indexWarningUrl !== 'INDEX_REQUIRED' && (
@@ -902,38 +1409,33 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Search & Filter Toolbar */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
-                    <div className="flex flex-col md:flex-row gap-3">
-                      <div className="relative flex-1">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
+                  {/* Clean Dropdown Filter Toolbar (Search + Work Type + Pay Basis + Work Date) */}
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                      <div className="relative md:col-span-5">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 z-10" />
+                        <AutocompleteInput
+                          historyKey="search_query"
                           value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
+                          onChange={(val) => {
+                            setSearchQuery(val);
+                            if (val.trim().length >= 3) {
+                              saveFieldHistory('search_query', val.trim());
+                            }
+                          }}
+                          recentLabel={t.recentUsedLabel}
                           placeholder={t.searchPlaceholder}
                           className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
                         />
                       </div>
 
                       <select
-                        value={wageFilter}
-                        onChange={(e) => setWageFilter(e.target.value as 'all' | WageType)}
-                        className="px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
-                      >
-                        <option value="all">{t.allRates}</option>
-                        <option value="daily">{t.wageTypes.daily}</option>
-                        <option value="hourly">{t.wageTypes.hourly}</option>
-                        <option value="monthly">{t.wageTypes.monthly}</option>
-                        <option value="festival">{t.wageTypes.festival}</option>
-                      </select>
-
-                      <select
+                        aria-label={t.workTypeFilterLabel}
                         value={categoryFilter}
                         onChange={(e) =>
                           setCategoryFilter(e.target.value as 'all' | JobCategory)
                         }
-                        className="px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                        className="md:col-span-3 px-3 py-2.5 text-xs sm:text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
                       >
                         <option value="all">{t.allCategories}</option>
                         {(Object.keys(t.categories) as JobCategory[]).map((cat) => (
@@ -942,52 +1444,81 @@ export default function App() {
                           </option>
                         ))}
                       </select>
-                    </div>
 
-                    {/* Date Segmented Tabs + Auto-Translate & Help Guide */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <select
+                        aria-label={t.payBasisFilterLabel}
+                        value={selectedWageTypes[0] || 'all'}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSelectedWageTypes(val === 'all' ? [] : [val as WageType]);
+                        }}
+                        className="md:col-span-2 px-3 py-2.5 text-xs sm:text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                      >
+                        <option value="all">{t.allRates}</option>
+                        {(['daily', 'monthly', 'hourly', 'festival'] as WageType[]).map((wt) => (
+                          <option key={wt} value={wt}>
+                            {t.wageTypes[wt]}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        aria-label={t.whenFilterLabel}
+                        value={scheduleFilter}
+                        onChange={(e) => setScheduleFilter(e.target.value as 'all' | ScheduleType)}
+                        className="md:col-span-2 px-3 py-2.5 text-xs sm:text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                      >
+                        <option value="all">{t.allDates}</option>
                         {(
                           [
-                            { id: 'all', label: t.allDates },
-                            { id: 'today', label: t.schedules.today },
-                            { id: 'tomorrow', label: t.schedules.tomorrow },
-                            { id: 'day_after', label: t.schedules.day_after },
-                            { id: 'specific_date', label: t.schedules.specific_date },
-                          ] as const
-                        ).map((tab) => (
+                            'today',
+                            'tomorrow',
+                            'day_after',
+                            'specific_date',
+                            'date_range',
+                          ] as ScheduleType[]
+                        ).map((sched) => (
+                          <option key={sched} value={sched}>
+                            {t.schedules[sched]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer min-h-[36px]">
+                        <input
+                          type="checkbox"
+                          checked={autoTranslate}
+                          onChange={(e) => setAutoTranslate(e.target.checked)}
+                          className="w-4 h-4 accent-teal-700 rounded"
+                        />
+                        <span>{t.aiAutoTranslateToggle}</span>
+                      </label>
+
+                      <div className="flex items-center gap-2">
+                        {user && (
                           <button
-                            key={tab.id}
                             type="button"
-                            onClick={() => setScheduleFilter(tab.id)}
-                            className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                              scheduleFilter === tab.id
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            onClick={() => setSavedOnlyFilter((prev) => !prev)}
+                            aria-pressed={savedOnlyFilter}
+                            className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                              savedOnlyFilter
+                                ? 'bg-amber-500 text-white border-amber-500'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                             }`}
                           >
-                            {tab.label}
+                            <Bookmark className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.savedOnlyFilterBtn}</span>
                           </button>
-                        ))}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3">
-                        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer min-h-[38px]">
-                          <input
-                            type="checkbox"
-                            checked={autoTranslate}
-                            onChange={(e) => setAutoTranslate(e.target.checked)}
-                            className="w-4 h-4 accent-teal-700 rounded"
-                          />
-                          <span>{t.aiAutoTranslateToggle}</span>
-                        </label>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
                             setHelperJobContext(null);
                             setHelperOpen(true);
                           }}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                          className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
                         >
                           <ShieldCheck className="w-4 h-4 shrink-0" />
                           <span>{t.helperBotTitle}</span>
@@ -996,8 +1527,22 @@ export default function App() {
                     </div>
                   </div>
 
+                  {useSamplePreview && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900">
+                      <span className="font-medium">{t.sampleDataActiveNote}</span>
+                      <button
+                        type="button"
+                        onClick={() => setUseSamplePreview(false)}
+                        className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100 rounded-lg shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>{t.closeBtn}</span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* Jobs List or Map View */}
-                  {nearbyLoading && nearbyActive ? (
+                  {nearbyLoading && nearbyActive && !useSamplePreview ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                       {[1, 2, 3].map((idx) => (
                         <div
@@ -1015,16 +1560,16 @@ export default function App() {
                         </h2>
                         <p className="text-sm text-slate-600 mt-1">{t.noJobsSub}</p>
                         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                          {radiusKm < 30 && (
+                          {radiusKm < 50 && (
                             <button
                               type="button"
-                              onClick={() => setRadiusKm(radiusKm === 10 ? 20 : 30)}
+                              onClick={() => setRadiusKm(Math.min(50, radiusKm + 15))}
                               className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl"
                             >
                               <span>
                                 {t.widenRadiusBtn.replace(
                                   '{nextRadius}',
-                                  String(radiusKm === 10 ? 20 : 30)
+                                  String(Math.min(50, radiusKm + 15))
                                 )}
                               </span>
                             </button>
@@ -1036,6 +1581,16 @@ export default function App() {
                           >
                             <span>{t.showAllJobsBtn}</span>
                           </button>
+                          {!useSamplePreview && openJobs.length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setUseSamplePreview(true)}
+                              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl"
+                            >
+                              <Database className="w-4 h-4" />
+                              <span>{t.sampleDataBannerBtn}</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     ) : (
@@ -1043,31 +1598,65 @@ export default function App() {
                         <Briefcase className="w-8 h-8 text-slate-400 mx-auto mb-3" />
                         <h2 className="text-lg font-bold text-slate-900">{t.noJobsFound}</h2>
                         <p className="text-sm text-slate-600 mt-1">{t.noJobsSub}</p>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('post')}
-                          className="mt-5 min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl"
-                        >
-                          <PlusCircle className="w-4 h-4" />
-                          <span>{t.navPostWork}</span>
-                        </button>
+                        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                          {!isWorkerMode && (
+                            <button
+                              type="button"
+                              onClick={() => handleTabNavigation('post')}
+                              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl"
+                            >
+                              <PlusCircle className="w-4 h-4" />
+                              <span>{t.navPostWork}</span>
+                            </button>
+                          )}
+                          {!useSamplePreview && (
+                            <button
+                              type="button"
+                              onClick={() => setUseSamplePreview(true)}
+                              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl"
+                            >
+                              <Database className="w-4 h-4" />
+                              <span>{t.sampleDataBannerBtn}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )
                   ) : viewMode === 'map' ? (
                     <JobsMapView
                       jobs={filteredJobs}
                       workerCoords={workerCoords}
-                      currentUid={user.uid}
+                      currentUid={user?.uid || null}
                       language={language}
                       autoTranslate={autoTranslate}
                       myApplications={myApplications}
+                      savedJobIds={savedJobIds}
                       t={t}
-                      onApply={(target) => setApplyTargetJob(target)}
+                      onApply={(target) => {
+                        if (!user) {
+                          openAuthForJobAction(t.signInReasonApply, 'apply', target);
+                        } else {
+                          setApplyTargetJob(target);
+                        }
+                      }}
                       onAskSafety={(target) => {
                         setHelperJobContext(target);
                         setHelperOpen(true);
                       }}
-                      onChat={(target) =>
+                      onToggleSave={handleToggleSaveJob}
+                      onViewDetails={(target) => {
+                        setAutoRevealDetailsPhone(false);
+                        setDetailsJob(target);
+                      }}
+                      onRequireAuth={(reason, action, target) =>
+                        openAuthForJobAction(reason, action, target)
+                      }
+                      onCloseRecruitment={handleCloseRecruitment}
+                      onChat={(target) => {
+                        if (!user) {
+                          openAuthForJobAction(t.signInReasonChat, 'chat', target);
+                          return;
+                        }
                         openChatThread({
                           jobId: target.id,
                           jobTitle: target.title,
@@ -1079,8 +1668,8 @@ export default function App() {
                             user.displayName ||
                             user.email ||
                             'Worker',
-                        })
-                      }
+                        });
+                      }}
                     />
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1091,17 +1680,37 @@ export default function App() {
                             key={job.id}
                             job={job}
                             distanceKm={job.distanceKm}
-                            currentUid={user.uid}
+                            currentUid={user?.uid || null}
                             language={language}
                             autoTranslate={autoTranslate}
                             application={myApp}
+                            isSaved={savedJobIds.has(job.id)}
                             t={t}
-                            onApply={(target) => setApplyTargetJob(target)}
+                            onApply={(target) => {
+                              if (!user) {
+                                openAuthForJobAction(t.signInReasonApply, 'apply', target);
+                              } else {
+                                setApplyTargetJob(target);
+                              }
+                            }}
                             onAskSafety={(target) => {
                               setHelperJobContext(target);
                               setHelperOpen(true);
                             }}
-                            onChat={(target) =>
+                            onToggleSave={handleToggleSaveJob}
+                            onViewDetails={(target) => {
+                              setAutoRevealDetailsPhone(false);
+                              setDetailsJob(target);
+                            }}
+                            onRequireAuth={(reason, action, target) =>
+                              openAuthForJobAction(reason, action, target)
+                            }
+                            onCloseRecruitment={handleCloseRecruitment}
+                            onChat={(target) => {
+                              if (!user) {
+                                openAuthForJobAction(t.signInReasonChat, 'chat', target);
+                                return;
+                              }
                               openChatThread({
                                 jobId: target.id,
                                 jobTitle: target.title,
@@ -1113,8 +1722,8 @@ export default function App() {
                                   user.displayName ||
                                   user.email ||
                                   'Worker',
-                              })
-                            }
+                              });
+                            }}
                           />
                         );
                       })}
@@ -1123,30 +1732,95 @@ export default function App() {
                 </div>
               )}
 
-              {activeTab === 'post' &&
-                (profile ? (
+              {activeTab === 'post' && !isWorkerMode && (
+                <div className="space-y-6">
+                  {user && profile && isShopperMode && (
+                    <div className="max-w-3xl mx-auto bg-white border border-teal-200 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                        <img
+                          src="/src/assets/images/indian_shopkeeper_hero_1796911109812.jpg"
+                          alt={profile.displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-full sm:w-32 h-20 object-cover rounded-xl border border-slate-200 shrink-0"
+                        />
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-teal-800">
+                            <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0" />
+                            <span>{t.shopperModeBadge}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{profile.city}</span>
+                          </div>
+                          <h1 className="text-lg font-bold text-slate-900 mt-1">
+                            {(loginKind === 'first_time'
+                              ? t.firstTimeWelcomeTitle
+                              : t.returningWelcomeTitle
+                            ).replace('{name}', profile.displayName)}
+                          </h1>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleTabNavigation('activity')}
+                          className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl whitespace-nowrap"
+                        >
+                          <ClipboardList className="w-4 h-4 text-teal-700" />
+                          <span>{t.navMyActivity}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTabNavigation('messages')}
+                          className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl whitespace-nowrap"
+                        >
+                          <MessageSquare className="w-4 h-4 text-teal-700" />
+                          <span>{t.navMessages}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <PostJobForm
+                    currentUser={user}
                     profile={profile}
-                    defaultPhone={privateInfo?.phone || user.phoneNumber || ''}
+                    defaultPhone={privateInfo?.phone || user?.phoneNumber || ''}
                     language={language}
                     t={t}
-                    onPublished={() => setActiveTab('activity')}
+                    onRequirePhonePublish={(prefillPhone) =>
+                      openAuthForTab(
+                        t.verifyPhoneToPublish,
+                        'post',
+                        'shopper',
+                        'phone',
+                        prefillPhone
+                      )
+                    }
+                    onRequireAuthForAi={() =>
+                      openAuthForTab(t.signInForAiBtn, 'post', 'shopper', 'google')
+                    }
+                    onProfileAutoCreated={(newPub, newPriv) => {
+                      setProfile(newPub);
+                      setPrivateInfo(newPriv);
+                      setOnboardingOpen(false);
+                    }}
+                    onGoToActivity={() => {
+                      if (!user) {
+                        openAuthForTab(t.signInReasonActivity, 'activity', 'shopper');
+                      } else {
+                        setActiveTab('activity');
+                      }
+                    }}
+                    onGoToBoard={isShopperMode ? undefined : () => setActiveTab('board')}
                   />
-                ) : (
-                  <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-2xl p-8 text-center">
-                    <h2 className="text-lg font-bold text-slate-900">{t.profileTitle}</h2>
-                    <button
-                      type="button"
-                      onClick={() => setOnboardingOpen(true)}
-                      className="mt-4 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
-                    >
-                      {t.saveProfileBtn}
-                    </button>
-                  </div>
-                ))}
+                </div>
+              )}
 
-              {activeTab === 'activity' && (
+              {user && activeTab === 'activity' && (
                 <ActivityView
+                  uid={user.uid}
+                  displayName={
+                    profile?.displayName || user.displayName || user.email || 'Shopkeeper'
+                  }
+                  defaultPhone={privateInfo?.phone || user.phoneNumber || ''}
                   role={profile?.role || pendingRole}
                   myJobs={myJobs}
                   myApplications={myApplications}
@@ -1167,7 +1841,7 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'messages' && (
+              {user && activeTab === 'messages' && (
                 <ChatView
                   uid={user.uid}
                   displayName={
@@ -1175,6 +1849,7 @@ export default function App() {
                   }
                   threads={allThreads}
                   activeChatId={activeChatId}
+                  language={language}
                   t={t}
                   onSelectChat={setActiveChatId}
                 />
@@ -1184,15 +1859,17 @@ export default function App() {
         </main>
       )}
 
-      {/* Mobile Bottom Navigation Bar (only when signed in; <= 15% mobile sticky cap) */}
-      {user && (
-        <nav
-          aria-label="Mobile Navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-4 h-14"
-        >
+      {/* Mobile Bottom Navigation Bar (Role-separated; <= 15% mobile sticky cap) */}
+      <nav
+        aria-label="Mobile Navigation"
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid h-14 ${
+          user ? 'grid-cols-3' : 'grid-cols-4'
+        }`}
+      >
+        {!isShopperMode && (
           <button
             type="button"
-            onClick={() => setActiveTab('board')}
+            onClick={() => handleTabNavigation('board')}
             className={`flex flex-col items-center justify-center min-h-[44px] ${
               activeTab === 'board' ? 'text-teal-700 font-semibold' : 'text-slate-600'
             }`}
@@ -1200,9 +1877,11 @@ export default function App() {
             <Briefcase className="w-5 h-5" />
             <span className="text-[10px] mt-0.5 truncate max-w-[72px]">{t.navWorkBoard}</span>
           </button>
+        )}
+        {!isWorkerMode && (
           <button
             type="button"
-            onClick={() => setActiveTab('post')}
+            onClick={() => handleTabNavigation('post')}
             className={`flex flex-col items-center justify-center min-h-[44px] ${
               activeTab === 'post' ? 'text-teal-700 font-semibold' : 'text-slate-600'
             }`}
@@ -1210,42 +1889,109 @@ export default function App() {
             <PlusCircle className="w-5 h-5" />
             <span className="text-[10px] mt-0.5 truncate max-w-[72px]">{t.navPostWork}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('activity')}
-            className={`flex flex-col items-center justify-center min-h-[44px] ${
-              activeTab === 'activity' ? 'text-teal-700 font-semibold' : 'text-slate-600'
-            }`}
-          >
-            <ClipboardList className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5 truncate max-w-[72px]">{t.navMyActivity}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('messages')}
-            className={`flex flex-col items-center justify-center min-h-[44px] ${
-              activeTab === 'messages' ? 'text-teal-700 font-semibold' : 'text-slate-600'
-            }`}
-          >
-            <MessageSquare className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5 truncate max-w-[72px]">{t.navMessages}</span>
-          </button>
-        </nav>
-      )}
+        )}
+        <button
+          type="button"
+          onClick={() => handleTabNavigation('activity')}
+          className={`flex flex-col items-center justify-center min-h-[44px] ${
+            activeTab === 'activity' ? 'text-teal-700 font-semibold' : 'text-slate-600'
+          }`}
+        >
+          <ClipboardList className="w-5 h-5" />
+          <span className="text-[10px] mt-0.5 truncate max-w-[72px]">{t.navMyActivity}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleTabNavigation('messages')}
+          className={`flex flex-col items-center justify-center min-h-[44px] ${
+            activeTab === 'messages' ? 'text-teal-700 font-semibold' : 'text-slate-600'
+          }`}
+        >
+          <MessageSquare className="w-5 h-5" />
+          <span className="text-[10px] mt-0.5 truncate max-w-[72px]">{t.navMessages}</span>
+        </button>
+      </nav>
+
+      {/* Job Details Modal */}
+      <JobDetailsModal
+        job={detailsJob}
+        distanceKm={
+          detailsJob
+            ? filteredJobs.find((j) => j.id === detailsJob.id)?.distanceKm ?? null
+            : null
+        }
+        currentUid={user?.uid || null}
+        language={language}
+        application={
+          detailsJob
+            ? myApplications.find((a) => a.jobId === detailsJob.id)
+            : undefined
+        }
+        isSaved={detailsJob ? savedJobIds.has(detailsJob.id) : false}
+        autoRevealPhone={autoRevealDetailsPhone}
+        t={t}
+        onClose={() => {
+          setDetailsJob(null);
+          setAutoRevealDetailsPhone(false);
+        }}
+        onApply={(target) => setApplyTargetJob(target)}
+        onAskSafety={(target) => {
+          setHelperJobContext(target);
+          setHelperOpen(true);
+        }}
+        onToggleSave={handleToggleSaveJob}
+        onRequireAuth={(reason, action, target) => {
+          setDetailsJob(null);
+          openAuthForJobAction(reason, action, target);
+        }}
+        onCloseRecruitment={handleCloseRecruitment}
+        onChat={(target) => {
+          if (!user) return;
+          openChatThread({
+            jobId: target.id,
+            jobTitle: target.title,
+            employerId: target.employerId,
+            employerName: target.employerName,
+            workerId: user.uid,
+            workerName:
+              profile?.displayName || user.displayName || user.email || 'Worker',
+          });
+        }}
+      />
 
       {/* Auth Modal */}
       <AuthModal
         isOpen={authModalOpen}
         initialRole={pendingRole}
+        defaultMethod={authDefaultMethod}
+        prefillPhone={authPrefillPhone}
+        reason={authReason}
         t={t}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthReason(null);
+          setAuthDefaultMethod('google');
+          setAuthPrefillPhone('');
+          if (!user) {
+            clearPendingJobDraftFlag();
+            setPendingAction(null);
+          }
+        }}
         onSuccess={(chosenRole) => {
           setPendingRole(chosenRole);
           setAuthModalOpen(false);
-          if (chosenRole === 'shopper') {
+          setAuthReason(null);
+          setAuthDefaultMethod('google');
+          setAuthPrefillPhone('');
+          if (pendingAction?.type === 'post') {
+            setPendingAction(null);
             setActiveTab('post');
-          } else {
-            setActiveTab('board');
+          } else if (!pendingAction) {
+            if (chosenRole === 'shopper') {
+              setActiveTab('post');
+            } else {
+              setActiveTab('board');
+            }
           }
         }}
       />
@@ -1263,12 +2009,16 @@ export default function App() {
           existingPrivate={privateInfo}
           language={language}
           t={t}
-          canClose={!!profile}
+          isFirstTimeOrIncomplete={!profile || !hasValidSavedPhone}
           onClose={() => setOnboardingOpen(false)}
-          onSaved={(savedLang) => {
+          onCancelRegistration={handleCancelRegistration}
+          onSaved={(savedLang, savedRole) => {
+            const wasIncomplete = !profile || !hasValidSavedPhone;
             handleLanguageChange(savedLang);
+            setPendingRole(savedRole);
+            setActiveTab(savedRole === 'shopper' ? 'post' : 'board');
             setOnboardingOpen(false);
-            loadUserProfile(user.uid);
+            loadUserProfile(user.uid, wasIncomplete ? 'saved' : 'login');
           }}
         />
       )}
@@ -1287,16 +2037,19 @@ export default function App() {
       )}
 
       {/* Multilingual Helper & Safety Chatbot Drawer */}
-      {user && (
-        <HelperChatDrawer
-          isOpen={helperOpen}
-          language={language}
-          role={profile?.role || pendingRole}
-          jobContext={helperJobContext}
-          t={t}
-          onClose={() => setHelperOpen(false)}
-        />
-      )}
+      <HelperChatDrawer
+        isOpen={helperOpen}
+        isSignedIn={!!user}
+        language={language}
+        role={profile?.role || pendingRole}
+        jobContext={helperJobContext}
+        t={t}
+        onClose={() => setHelperOpen(false)}
+        onRequireAuth={() => {
+          setHelperOpen(false);
+          handleOpenAuth('worker', t.signInToConnect);
+        }}
+      />
     </div>
   );
 }

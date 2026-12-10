@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Shield, Wand2, X } from 'lucide-react';
+import { Shield, Sparkles, Wand2, X } from 'lucide-react';
+import { INDIA_CITY_DIRECTORY } from '../data/indiaLocations';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { LANGUAGES, TranslationDict } from '../i18n';
-import { aiParseWorkerProfile } from '../services/aiClient';
+import {
+  aiParseWorkerProfile,
+  AssistantProfilePatch,
+} from '../services/aiClient';
 import {
   BLUEPRINT_LIMITS,
   JobCategory,
@@ -13,6 +17,9 @@ import {
   UserRole,
 } from '../types';
 import { sanitizeText } from '../utils/dates';
+import { saveFieldHistory } from '../utils/inputHistory';
+import { AutocompleteInput } from './AutocompleteInput';
+import { VoiceFormAssistantModal } from './VoiceFormAssistantModal';
 import { VoiceMicButton } from './VoiceMicButton';
 
 interface OnboardingModalProps {
@@ -26,9 +33,10 @@ interface OnboardingModalProps {
   existingPrivate: UserPrivateInfo | null;
   language: LanguageCode;
   t: TranslationDict;
-  canClose: boolean;
+  isFirstTimeOrIncomplete: boolean;
   onClose: () => void;
-  onSaved: (lang: LanguageCode) => void;
+  onCancelRegistration: () => void;
+  onSaved: (lang: LanguageCode, savedRole: UserRole) => void;
 }
 
 const CATEGORIES: JobCategory[] = [
@@ -55,8 +63,9 @@ export function OnboardingModal({
   existingPrivate,
   language,
   t,
-  canClose,
+  isFirstTimeOrIncomplete,
   onClose,
+  onCancelRegistration,
   onSaved,
 }: OnboardingModalProps) {
   const [displayName, setDisplayName] = useState(
@@ -82,6 +91,7 @@ export function OnboardingModal({
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -104,7 +114,30 @@ export function OnboardingModal({
     language,
   ]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isFirstTimeOrIncomplete) {
+          onCancelRegistration();
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, isFirstTimeOrIncomplete, onCancelRegistration, onClose]);
+
   if (!isOpen) return null;
+
+  const handleDismiss = () => {
+    if (isFirstTimeOrIncomplete) {
+      onCancelRegistration();
+    } else {
+      onClose();
+    }
+  };
 
   const handleAiExtractProfile = async () => {
     const text = aiDescText.trim();
@@ -131,6 +164,18 @@ export function OnboardingModal({
     }
   };
 
+  const handleApplyAssistantPatch = (patch: AssistantProfilePatch) => {
+    if (patch.displayName) setDisplayName(patch.displayName);
+    if (patch.role) setRole(patch.role);
+    if (patch.phone) setPhone(patch.phone);
+    if (patch.city) setCity(patch.city);
+    if (patch.area) setArea(patch.area);
+    if (patch.preferredCategory) setPreferredCategory(patch.preferredCategory);
+    if (patch.skills && patch.skills.length > 0) {
+      setSkillsText(patch.skills.join(', '));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -143,6 +188,10 @@ export function OnboardingModal({
 
     if (!cleanName || !cleanCity) {
       setErrorMsg('Please fill in your name and city.');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setErrorMsg(t.completePhoneRequiredErr);
       return;
     }
 
@@ -195,7 +244,13 @@ export function OnboardingModal({
         handleFirestoreError(err, OperationType.WRITE, privatePath);
       }
 
-      onSaved(preferredLanguage);
+      saveFieldHistory('user_name', cleanName);
+      saveFieldHistory('city', cleanCity);
+      if (cleanArea) saveFieldHistory('area', cleanArea);
+      saveFieldHistory('contact_phone', cleanPhone);
+      if (skillsText.trim()) saveFieldHistory('skills', skillsText.trim());
+
+      onSaved(preferredLanguage, role);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -209,25 +264,42 @@ export function OnboardingModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between gap-4 mb-5">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto"
+      >
+        <div className="flex items-start justify-between gap-4 mb-4">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">{t.profileTitle}</h2>
+            <h2 className="text-xl font-bold text-slate-900">
+              {isFirstTimeOrIncomplete ? t.firstTimeRegTitle : t.profileTitle}
+            </h2>
             <p className="text-xs text-slate-600 mt-1">
-              {t.roleWorkerLabel} / {t.roleShopperLabel}
+              {isFirstTimeOrIncomplete
+                ? t.firstTimeRegSub
+                : `${t.roleWorkerLabel} / ${t.roleShopperLabel}`}
             </p>
+            {defaultEmail && (
+              <p className="text-xs font-medium text-teal-800 mt-1">{defaultEmail}</p>
+            )}
           </div>
-          {canClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t.cancel}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label={t.cancel}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setAssistantOpen(true)}
+          className="w-full min-h-[44px] mb-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
+        >
+          <Sparkles className="w-4 h-4 text-teal-400 shrink-0" />
+          <span>{t.openVoiceAssistantBtn}</span>
+        </button>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
@@ -293,36 +365,103 @@ export function OnboardingModal({
 
           <label className="block">
             <span className="text-xs font-medium text-slate-700">{t.yourName}</span>
-            <input
-              type="text"
+            <AutocompleteInput
+              historyKey="user_name"
               required
               maxLength={BLUEPRINT_LIMITS.DISPLAY_NAME_MAX}
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              onChange={setDisplayName}
+              recentLabel={t.recentUsedLabel}
               className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
             />
           </label>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
+              <span className="text-xs font-medium text-slate-700">{t.cityDropdownLabel}</span>
+              <select
+                value={
+                  INDIA_CITY_DIRECTORY.find(
+                    (c) => c.city.toLowerCase() === city.trim().toLowerCase()
+                  )?.city || ''
+                }
+                onChange={(e) => {
+                  const chosen = INDIA_CITY_DIRECTORY.find((c) => c.city === e.target.value);
+                  if (chosen) {
+                    setCity(chosen.city);
+                    if (chosen.localities[0]) {
+                      setArea(chosen.localities[0].name);
+                    }
+                  }
+                }}
+                className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="">{t.selectCityOption}</option>
+                {INDIA_CITY_DIRECTORY.map((c) => (
+                  <option key={c.city} value={c.city}>
+                    {c.city} ({c.state})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-medium text-slate-700">{t.localityDropdownLabel}</span>
+              <select
+                disabled={
+                  !INDIA_CITY_DIRECTORY.some(
+                    (c) => c.city.toLowerCase() === city.trim().toLowerCase()
+                  )
+                }
+                value={
+                  INDIA_CITY_DIRECTORY.find(
+                    (c) => c.city.toLowerCase() === city.trim().toLowerCase()
+                  )?.localities.some((l) => l.name === area)
+                    ? area
+                    : ''
+                }
+                onChange={(e) => {
+                  if (e.target.value) setArea(e.target.value);
+                }}
+                className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="">{t.selectLocalityOption}</option>
+                {(
+                  INDIA_CITY_DIRECTORY.find(
+                    (c) => c.city.toLowerCase() === city.trim().toLowerCase()
+                  )?.localities || []
+                ).map((loc) => (
+                  <option key={loc.name} value={loc.name}>
+                    {loc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block">
               <span className="text-xs font-medium text-slate-700">{t.cityField}</span>
-              <input
-                type="text"
+              <AutocompleteInput
+                historyKey="city"
                 required
                 maxLength={BLUEPRINT_LIMITS.CITY_MAX}
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
+                onChange={setCity}
+                extraSuggestions={INDIA_CITY_DIRECTORY.map((c) => c.city)}
+                recentLabel={t.recentUsedLabel}
                 placeholder={t.cityPlaceholder}
                 className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </label>
             <label className="block">
               <span className="text-xs font-medium text-slate-700">{t.areaField}</span>
-              <input
-                type="text"
+              <AutocompleteInput
+                historyKey="area"
                 maxLength={BLUEPRINT_LIMITS.AREA_MAX}
                 value={area}
-                onChange={(e) => setArea(e.target.value)}
+                onChange={setArea}
+                recentLabel={t.recentUsedLabel}
                 placeholder={t.areaPlaceholder}
                 className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
@@ -330,12 +469,16 @@ export function OnboardingModal({
           </div>
 
           <label className="block">
-            <span className="text-xs font-medium text-slate-700">{t.yourPhone}</span>
-            <input
+            <span className="text-xs font-medium text-slate-700">{t.yourPhone} *</span>
+            <AutocompleteInput
+              historyKey="contact_phone"
               type="tel"
+              required
+              minLength={7}
               maxLength={BLUEPRINT_LIMITS.PHONE_MAX}
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={setPhone}
+              recentLabel={t.recentUsedLabel}
               placeholder="+91 98765 43210"
               className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 font-mono-num"
             />
@@ -377,10 +520,11 @@ export function OnboardingModal({
 
               <label className="block">
                 <span className="text-xs font-medium text-slate-700">{t.skillsLabel}</span>
-                <input
-                  type="text"
+                <AutocompleteInput
+                  historyKey="skills"
                   value={skillsText}
-                  onChange={(e) => setSkillsText(e.target.value)}
+                  onChange={setSkillsText}
+                  recentLabel={t.recentUsedLabel}
                   placeholder={t.skillsPlaceholder}
                   className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
@@ -399,16 +543,14 @@ export function OnboardingModal({
             <span>Private email & phone are isolated in your owner-only vault.</span>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2">
-            {canClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[44px] px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
-              >
-                {t.cancel}
-              </button>
-            )}
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleDismiss}
+              className="min-h-[44px] px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            >
+              {isFirstTimeOrIncomplete ? t.cancelRegistrationBtn : t.cancel}
+            </button>
             <button
               type="submit"
               disabled={saving}
@@ -419,6 +561,27 @@ export function OnboardingModal({
           </div>
         </form>
       </div>
+
+      <VoiceFormAssistantModal
+        isOpen={assistantOpen}
+        mode="profile"
+        language={preferredLanguage}
+        currentDraft={{
+          displayName,
+          role,
+          phone,
+          city,
+          area,
+          preferredCategory,
+          skills: skillsText
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }}
+        t={t}
+        onClose={() => setAssistantOpen(false)}
+        onApplyProfilePatch={handleApplyAssistantPatch}
+      />
     </div>
   );
 }

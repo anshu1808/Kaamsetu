@@ -1,12 +1,24 @@
 import { useState } from 'react';
-import { deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { MessageSquare, Phone, Trash2, Check, X } from 'lucide-react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import { Check, Database, Loader2, MessageSquare, Phone, Trash2, X } from 'lucide-react';
+import { buildSampleTestJobs } from '../data/sampleJobs';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
-import { JobApplication, JobPosting, JobStatus, UserRole } from '../types';
-import { formatReadableDate, formatWage } from '../utils/dates';
+import { BLUEPRINT_LIMITS, JobApplication, JobPosting, JobStatus, UserRole } from '../types';
+import { formatDateRangeLabel, formatWage, sanitizeText } from '../utils/dates';
 
 interface ActivityViewProps {
+  uid: string;
+  displayName: string;
+  defaultPhone: string;
   role: UserRole;
   myJobs: JobPosting[];
   myApplications: JobApplication[];
@@ -18,6 +30,9 @@ interface ActivityViewProps {
 }
 
 export function ActivityView({
+  uid,
+  displayName,
+  defaultPhone,
   role,
   myJobs,
   myApplications,
@@ -28,6 +43,8 @@ export function ActivityView({
   onGoToBoard,
 }: ActivityViewProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [seeding, setSeeding] = useState(false);
+  const [seedMessage, setSeedMessage] = useState<string | null>(null);
 
   const handleUpdateJobStatus = async (jobId: string, nextStatus: JobStatus) => {
     setBusyId(jobId);
@@ -74,23 +91,150 @@ export function ActivityView({
     }
   };
 
-  const showShopperSection = role === 'shopper' || myJobs.length > 0;
-  const showWorkerSection = role === 'worker' || myApplications.length > 0;
+  const handleSeedTestJobs = async () => {
+    setSeedMessage(null);
+    setSeeding(true);
+    try {
+      const limitRef = doc(db, 'users', uid, 'rateLimits', 'jobPosts');
+      const limitSnap = await getDoc(limitRef);
+      let limitExists = limitSnap.exists();
+      let currentCount = 0;
+      let windowActive = false;
+
+      if (limitExists) {
+        const data = limitSnap.data() as { windowStart?: { toMillis?: () => number }; count?: number };
+        currentCount = Number(data.count) || 0;
+        const startMs = typeof data.windowStart?.toMillis === 'function' ? data.windowStart.toMillis() : 0;
+        windowActive = startMs > 0 && Date.now() - startMs < 24 * 60 * 60 * 1000 + 60_000;
+      }
+
+      const used = windowActive ? currentCount : 0;
+      const remaining = Math.max(0, BLUEPRINT_LIMITS.DAILY_JOB_LIMIT - used);
+      if (remaining === 0) {
+        setSeedMessage(t.dailyJobLimitReached);
+        setSeeding(false);
+        return;
+      }
+
+      const toSeed = buildSampleTestJobs().slice(0, Math.min(4, remaining));
+      const cleanEmployer = sanitizeText(displayName || 'Test Shopkeeper', BLUEPRINT_LIMITS.DISPLAY_NAME_MAX);
+      const cleanPhone = sanitizeText(defaultPhone || '+919876543210', BLUEPRINT_LIMITS.PHONE_MAX);
+
+      let seeded = 0;
+      let activeUsed = used;
+      let hasLimitDoc = limitExists;
+
+      for (const sample of toSeed) {
+        const jobRef = doc(collection(db, 'jobs'));
+        const batch = writeBatch(db);
+        batch.set(jobRef, {
+          employerId: uid,
+          employerName: cleanEmployer,
+          shopName: sample.shopName,
+          title: sample.title,
+          description: sample.description,
+          category: sample.category,
+          wageAmount: sample.wageAmount,
+          wageType: sample.wageType,
+          scheduleType: sample.scheduleType,
+          workDate: sample.workDate,
+          shiftHours: sample.shiftHours,
+          city: sample.city,
+          area: sample.area,
+          lat: sample.lat,
+          lng: sample.lng,
+          geohash: sample.geohash,
+          locationLabel: sample.locationLabel,
+          workersNeeded: sample.workersNeeded,
+          showPhone: cleanPhone.length >= 7,
+          contactPhone: '',
+          status: 'open',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (cleanPhone.length >= 7) {
+          batch.set(doc(db, 'jobs', jobRef.id, 'contact', 'info'), {
+            jobId: jobRef.id,
+            employerId: uid,
+            contactPhone: cleanPhone,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        const nextCount = activeUsed + 1;
+        if (!hasLimitDoc) {
+          batch.set(limitRef, {
+            uid,
+            windowStart: serverTimestamp(),
+            count: 1,
+            updatedAt: serverTimestamp(),
+          });
+          hasLimitDoc = true;
+        } else if (activeUsed === 0) {
+          batch.update(limitRef, {
+            windowStart: serverTimestamp(),
+            count: 1,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.update(limitRef, {
+            count: nextCount,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        await batch.commit();
+        activeUsed = nextCount;
+        seeded += 1;
+      }
+
+      setSeedMessage(`${seeded} test jobs saved to database!`);
+    } catch (err: unknown) {
+      setSeedMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const showShopperSection = role === 'shopper';
+  const showWorkerSection = role === 'worker';
 
   return (
     <div className="space-y-10">
       {showShopperSection && (
         <section className="space-y-6">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-slate-900">{t.myPostedJobs}</h2>
-            <button
-              type="button"
-              onClick={onGoToPost}
-              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg whitespace-nowrap"
-            >
-              {t.navPostWork}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={handleSeedTestJobs}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-50 rounded-lg whitespace-nowrap"
+              >
+                {seeding ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <Database className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{t.seedRealTestJobsBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onGoToPost}
+                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg whitespace-nowrap"
+              >
+                {t.navPostWork}
+              </button>
+            </div>
           </div>
+
+          {seedMessage && (
+            <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs font-medium text-teal-900">
+              {seedMessage}
+            </div>
+          )}
 
           {myJobs.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
@@ -114,16 +258,29 @@ export function ActivityView({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="text-xs text-slate-500 flex items-center gap-2">
-                          <span className="font-semibold text-slate-800">
+                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                          <span
+                            className={`font-semibold ${
+                              job.status === 'open'
+                                ? 'text-teal-700'
+                                : job.status === 'filled'
+                                  ? 'text-amber-700'
+                                  : 'text-slate-600'
+                            }`}
+                          >
                             {job.status === 'open'
                               ? t.statusOpen
                               : job.status === 'filled'
-                                ? t.statusFilled
+                                ? t.recruitmentClosedBadge
                                 : t.statusClosed}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono-num">{formatReadableDate(job.workDate)}</span>
+                          <span className="font-mono-num">
+                            {formatDateRangeLabel(job.workDate, job.endDate, job.numberOfDays)}
+                            {job.numberOfDays && job.numberOfDays > 1
+                              ? ` (${job.numberOfDays} ${t.daysCountSuffix})`
+                              : ''}
+                          </span>
                         </div>
                         <h3 className="mt-1 text-lg font-bold text-slate-900">{job.title}</h3>
                         <p className="text-sm text-slate-700 font-mono-num mt-0.5">
@@ -149,27 +306,28 @@ export function ActivityView({
                             type="button"
                             disabled={busyId === job.id}
                             onClick={() => handleUpdateJobStatus(job.id, 'filled')}
-                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors"
                           >
-                            {t.markFilledBtn}
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.closeRecruitmentBtn}</span>
                           </button>
                         ) : (
                           <button
                             type="button"
                             disabled={busyId === job.id}
                             onClick={() => handleUpdateJobStatus(job.id, 'open')}
-                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 rounded-lg"
+                            className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors"
                           >
-                            {t.markOpenBtn}
+                            {t.reopenRecruitmentBtn}
                           </button>
                         )}
                         <button
                           type="button"
                           disabled={busyId === job.id}
                           onClick={() => handleUpdateJobStatus(job.id, 'closed')}
-                          className="min-h-[40px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                          className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                         >
-                          {t.closeJobBtn}
+                          {t.closePermanentlyBtn}
                         </button>
                       </div>
                     )}

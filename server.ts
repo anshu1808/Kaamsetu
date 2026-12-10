@@ -13,12 +13,18 @@ import {
   ScheduleType,
   WageType,
 } from './src/types';
+import { calculateMarketWageBenchmark } from './src/data/marketWages';
+import { KNOWN_INDIA_PLACES } from './src/data/indiaLocations';
+import { addDaysToYyyyMmDd } from './src/utils/dates';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = 'gemini-4-hydrogen';
+const FALLBACK_TEXT_MODEL = 'gemini-3.5-flash-lite';
+const TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
+const TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 
 const VALID_CATEGORIES: JobCategory[] = [
   'shop_helper',
@@ -33,7 +39,13 @@ const VALID_CATEGORIES: JobCategory[] = [
   'other',
 ];
 const VALID_WAGE_TYPES: WageType[] = ['daily', 'hourly', 'monthly', 'festival'];
-const VALID_SCHEDULES: ScheduleType[] = ['today', 'tomorrow', 'day_after', 'specific_date'];
+const VALID_SCHEDULES: ScheduleType[] = [
+  'today',
+  'tomorrow',
+  'day_after',
+  'specific_date',
+  'date_range',
+];
 const VALID_LANGS: LanguageCode[] = ['en', 'hi', 'mr', 'bn', 'ta'];
 
 const LANG_NAMES: Record<LanguageCode, string> = {
@@ -57,6 +69,70 @@ function getAiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+let cachedTtsAi: GoogleGenAI | null = null;
+function getTtsClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  }
+  if (!cachedTtsAi) {
+    cachedTtsAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedTtsAi;
+}
+
+function isRetryableModelError(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    status === 503 ||
+    status === 429 ||
+    status === 500 ||
+    msg.includes('503') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('resource_exhausted')
+  );
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  primaryModel: string,
+  params: {
+    contents: unknown;
+    config?: Record<string, unknown>;
+  }
+) {
+  try {
+    return await ai.models.generateContent({
+      model: primaryModel,
+      contents: params.contents as never,
+      config: params.config as never,
+    });
+  } catch (err) {
+    if (primaryModel !== FALLBACK_TEXT_MODEL && isRetryableModelError(err)) {
+      const fallbackConfig = params.config ? { ...params.config } : undefined;
+      if (fallbackConfig && 'thinkingConfig' in fallbackConfig) {
+        delete fallbackConfig.thinkingConfig;
+      }
+      return await ai.models.generateContent({
+        model: FALLBACK_TEXT_MODEL,
+        contents: params.contents as never,
+        config: fallbackConfig as never,
+      });
+    }
+    throw err;
+  }
 }
 
 // --- Firebase ID Token Verification (no Admin SDK IAM needed) ---
@@ -170,6 +246,38 @@ async function requireAuthAndRateLimit(
   }
 }
 
+async function optionalAuthAndRateLimit(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    let rateKey = `ip:${req.ip || 'guest'}`;
+
+    if (token) {
+      const uid = await verifyFirebaseIdToken(token);
+      if (uid) {
+        req.uid = uid;
+        rateKey = uid;
+      }
+    }
+
+    const rate = checkRateLimit(rateKey);
+    if (!rate.allowed) {
+      res.status(429).json({
+        error: `Too many location requests. Please wait ${rate.retryAfterSeconds}s and try again.`,
+      });
+      return;
+    }
+
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
 function clampString(val: unknown, maxLen: number, fallback = ''): string {
   if (typeof val !== 'string') return fallback;
   const trimmed = val.trim();
@@ -192,6 +300,49 @@ interface GeoPointResult {
 }
 
 const geocodeCache = new Map<string, GeoPointResult | null>();
+
+const INDIAN_AREA_FALLBACKS: Array<{
+  keywords: string[];
+  lat: number;
+  lng: number;
+  label: string;
+}> = [
+  { keywords: ['andheri', 'mumbai'], lat: 19.1197, lng: 72.8464, label: 'Andheri West, Mumbai' },
+  { keywords: ['dadar'], lat: 19.0178, lng: 72.8478, label: 'Dadar Market, Mumbai' },
+  { keywords: ['bandra'], lat: 19.0596, lng: 72.8295, label: 'Bandra, Mumbai' },
+  { keywords: ['mumbai', 'bombay'], lat: 19.076, lng: 72.8777, label: 'Mumbai, Maharashtra' },
+  { keywords: ['karol bagh'], lat: 28.6519, lng: 77.1909, label: 'Karol Bagh, New Delhi' },
+  { keywords: ['connaught', 'chandni chowk'], lat: 28.6315, lng: 77.2167, label: 'Central Delhi, Delhi' },
+  { keywords: ['delhi', 'new delhi'], lat: 28.6139, lng: 77.209, label: 'New Delhi, Delhi' },
+  { keywords: ['kothrud'], lat: 18.5074, lng: 73.8077, label: 'Kothrud, Pune' },
+  { keywords: ['pune'], lat: 18.5204, lng: 73.8567, label: 'Pune, Maharashtra' },
+  { keywords: ['koramangala'], lat: 12.9352, lng: 77.6245, label: 'Koramangala, Bengaluru' },
+  { keywords: ['bengaluru', 'bangalore'], lat: 12.9716, lng: 77.5946, label: 'Bengaluru, Karnataka' },
+  { keywords: ['salt lake', 'kolkata', 'calcutta'], lat: 22.5726, lng: 88.3639, label: 'Kolkata, West Bengal' },
+  { keywords: ['t. nagar', 't nagar', 'chennai', 'madras'], lat: 13.0827, lng: 80.2707, label: 'Chennai, Tamil Nadu' },
+  { keywords: ['hyderabad'], lat: 17.385, lng: 78.4867, label: 'Hyderabad, Telangana' },
+  { keywords: ['ahmedabad'], lat: 23.0225, lng: 72.5714, label: 'Ahmedabad, Gujarat' },
+  { keywords: ['jaipur'], lat: 26.9124, lng: 75.7873, label: 'Jaipur, Rajasthan' },
+  { keywords: ['lucknow'], lat: 26.8467, lng: 80.9462, label: 'Lucknow, Uttar Pradesh' },
+  { keywords: ['surat'], lat: 21.1702, lng: 72.8311, label: 'Surat, Gujarat' },
+  { keywords: ['indore'], lat: 22.7196, lng: 75.8577, label: 'Indore, Madhya Pradesh' },
+  { keywords: ['patna'], lat: 25.5941, lng: 85.1376, label: 'Patna, Bihar' },
+];
+
+function lookupFallbackIndiaLocation(rawQuery: string): GeoPointResult | null {
+  const lower = rawQuery.toLowerCase();
+  for (const entry of INDIAN_AREA_FALLBACKS) {
+    if (entry.keywords.every((k) => lower.includes(k))) {
+      return { lat: entry.lat, lng: entry.lng, label: entry.label };
+    }
+  }
+  for (const entry of INDIAN_AREA_FALLBACKS) {
+    if (entry.keywords.some((k) => lower.includes(k))) {
+      return { lat: entry.lat, lng: entry.lng, label: entry.label };
+    }
+  }
+  return null;
+}
 
 async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> {
   const q = rawQuery.trim().slice(0, 200);
@@ -241,64 +392,639 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
     if (!found) {
       found = await runSearch(false);
     }
+    if (!found) {
+      found = lookupFallbackIndiaLocation(q);
+    }
     geocodeCache.set(cacheKey, found);
     return found;
   } catch {
-    return null;
+    return lookupFallbackIndiaLocation(q);
   }
 }
 
-async function reverseGeocodePoint(lat: number, lng: number): Promise<string> {
+interface ReverseGeoStructured {
+  label: string;
+  city: string;
+  area: string;
+  state: string;
+  pincode: string;
+}
+
+async function reverseGeocodePoint(lat: number, lng: number): Promise<ReverseGeoStructured> {
+  const coordFallback = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
   try {
     const params = new URLSearchParams({
       format: 'jsonv2',
       lat: String(lat),
       lon: String(lng),
       zoom: '16',
+      addressdetails: '1',
     });
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`, {
-      headers: {
-        'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
-        'Accept-Language': 'en',
+    const res = await fetchWithTimeout(
+      `https://nominatim.openstreetmap.org/reverse?${params.toString()}`,
+      {
+        headers: {
+          'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
+          'Accept-Language': 'en',
+        },
       },
-    });
+      4000
+    );
     if (!res.ok) {
-      return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      return { label: coordFallback, city: '', area: '', state: '', pincode: '' };
     }
     const data = (await res.json()) as {
       display_name?: string;
-      address?: {
-        suburb?: string;
-        neighbourhood?: string;
-        road?: string;
-        city?: string;
-        town?: string;
-        village?: string;
-        state_district?: string;
-      };
+      address?: Record<string, string>;
     };
-    const addr = data.address;
-    if (addr) {
-      const parts = [
-        addr.neighbourhood || addr.suburb || addr.road,
-        addr.city || addr.town || addr.village || addr.state_district,
-      ].filter(Boolean);
-      if (parts.length > 0) {
-        return parts.join(', ').slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
+    const addr = data.address || {};
+    const area = clampString(
+      addr.neighbourhood ||
+        addr.suburb ||
+        addr.quarter ||
+        addr.road ||
+        addr.village ||
+        addr.town ||
+        '',
+      BLUEPRINT_LIMITS.AREA_MAX
+    );
+    const city = clampString(
+      addr.city ||
+        addr.town ||
+        addr.state_district ||
+        addr.county ||
+        addr.village ||
+        '',
+      BLUEPRINT_LIMITS.CITY_MAX
+    );
+    const state = clampString(addr.state || '', 50);
+    let pincode = clampString((addr.postcode || '').replace(/\D/g, ''), BLUEPRINT_LIMITS.PINCODE_MAX);
+    if (!BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode)) {
+      pincode = '';
+      const lookupTerm = area || city;
+      if (lookupTerm.length >= 3) {
+        try {
+          const poRes = await fetchWithTimeout(
+            `https://api.postalpincode.in/postoffice/${encodeURIComponent(lookupTerm)}`,
+            { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
+            2500
+          );
+          if (poRes.ok) {
+            const poJson = (await poRes.json()) as Array<{
+              Status?: string;
+              PostOffice?: Array<{ Pincode?: string; District?: string; State?: string }>;
+            }>;
+            const list = poJson?.[0]?.Status === 'Success' ? poJson[0].PostOffice || [] : [];
+            const matchedPo =
+              list.find(
+                (p) =>
+                  city &&
+                  (p.District || '').toLowerCase().includes(city.toLowerCase().replace(/\s+district$/, ''))
+              ) || list[0];
+            if (matchedPo?.Pincode && BLUEPRINT_LIMITS.PINCODE_PATTERN.test(matchedPo.Pincode)) {
+              pincode = matchedPo.Pincode;
+            }
+          }
+        } catch {
+          // ignore enrichment failure
+        }
       }
     }
-    if (data.display_name) {
-      return data.display_name
-        .split(',')
-        .slice(0, 3)
-        .map((s) => s.trim())
-        .join(', ')
-        .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
-    }
-    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+    const labelParts = [area, city, state, pincode].filter(Boolean);
+    const label =
+      labelParts.length > 0
+        ? labelParts.join(', ').slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX)
+        : data.display_name
+          ? data.display_name
+              .split(',')
+              .slice(0, 3)
+              .map((s) => s.trim())
+              .join(', ')
+              .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX)
+          : coordFallback;
+
+    return {
+      label,
+      city,
+      area: area || city,
+      state,
+      pincode,
+    };
   } catch {
-    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    return { label: coordFallback, city: '', area: '', state: '', pincode: '' };
   }
+}
+
+interface PlaceSuggestionItem {
+  id: string;
+  primaryName: string;
+  secondaryLabel: string;
+  fullLabel: string;
+  city: string;
+  area: string;
+  state: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+  source: 'directory' | 'osm' | 'indiapost';
+}
+
+const placesAutocompleteCache = new Map<string, PlaceSuggestionItem[]>();
+const pincodeLookupCache = new Map<string, PlaceSuggestionItem[]>();
+
+function normalizePlaceText(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/[,./\\-]+/g, ' ')
+    .replace(/\b(taan|tana|tand)\b/g, 'tand')
+    .replace(/\b(bazaar|bazar)\b/g, 'bazar')
+    .replace(/\b(cantonment|cantt)\b/g, 'cantt')
+    .replace(/\brd\b/g, 'road')
+    .replace(/\bmkt\b/g, 'market')
+    .replace(/\bngr\b/g, 'nagar')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function scoreTokensAgainstHaystack(tokens: string[], haystackNorm: string): number {
+  if (tokens.length === 0) return 0;
+  let matched = 0;
+  let exactPhraseBonus = 0;
+  const hayWords = haystackNorm.split(' ');
+  for (const tok of tokens) {
+    if (haystackNorm.includes(tok)) {
+      matched += 1;
+      if (hayWords.some((w) => w.startsWith(tok))) {
+        exactPhraseBonus += 0.25;
+      }
+    }
+  }
+  if (matched < tokens.length) {
+    return 0;
+  }
+  return matched * 10 + exactPhraseBonus;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 3500): Promise<globalThis.Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function lookupIndianPincode(pincode: string): Promise<PlaceSuggestionItem[]> {
+  if (!BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode)) return [];
+  const cached = pincodeLookupCache.get(pincode);
+  if (cached) return cached;
+
+  const dirMatches: PlaceSuggestionItem[] = KNOWN_INDIA_PLACES.filter((p) => p.pincode === pincode).map(
+    (p) => ({
+      id: p.id,
+      primaryName: p.primaryName,
+      secondaryLabel: p.secondaryLabel,
+      fullLabel: p.fullLabel,
+      city: p.city,
+      area: p.area,
+      state: p.state,
+      pincode: p.pincode,
+      lat: p.lat,
+      lng: p.lng,
+      source: 'directory',
+    })
+  );
+
+  let pinLat = dirMatches[0]?.lat ?? 0;
+  let pinLng = dirMatches[0]?.lng ?? 0;
+  let osmCity = dirMatches[0]?.city ?? '';
+  let osmState = dirMatches[0]?.state ?? '';
+
+  // Query Nominatim & India Post in parallel for pan-India coverage
+  const [osmArr, postJson] = await Promise.all([
+    (async () => {
+      try {
+        const params = new URLSearchParams({
+          postalcode: pincode,
+          countrycodes: 'in',
+          format: 'jsonv2',
+          limit: '3',
+          addressdetails: '1',
+        });
+        const res = await fetchWithTimeout(
+          `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+          {
+            headers: {
+              'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
+              'Accept-Language': 'en',
+            },
+          },
+          3500
+        );
+        if (!res.ok) return [];
+        return (await res.json()) as Array<{
+          lat?: string;
+          lon?: string;
+          display_name?: string;
+          address?: Record<string, string>;
+        }>;
+      } catch {
+        return [];
+      }
+    })(),
+    (async () => {
+      try {
+        const postRes = await fetchWithTimeout(
+          `https://api.postalpincode.in/pincode/${pincode}`,
+          { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
+          3800
+        );
+        if (!postRes.ok) return [];
+        return (await postRes.json()) as Array<{
+          Status?: string;
+          PostOffice?: Array<{
+            Name?: string;
+            Block?: string;
+            Division?: string;
+            District?: string;
+            State?: string;
+          }>;
+        }>;
+      } catch {
+        return [];
+      }
+    })(),
+  ]);
+
+  if (osmArr[0]) {
+    const lat = Number(osmArr[0].lat);
+    const lng = Number(osmArr[0].lon);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      pinLat = lat;
+      pinLng = lng;
+    }
+    const addr = osmArr[0].address || {};
+    osmCity = addr.city || addr.town || addr.state_district || addr.county || osmCity;
+    osmState = addr.state || osmState;
+  }
+
+  const offices = postJson?.[0]?.Status === 'Success' ? postJson[0].PostOffice || [] : [];
+  if ((!pinLat || !pinLng) && offices[0]) {
+    const firstOffice = offices[0];
+    const fallbackGeo =
+      (await geocodeAddress(
+        [firstOffice.Block && firstOffice.Block !== 'NA' ? firstOffice.Block : firstOffice.Name, firstOffice.District, firstOffice.State, 'India']
+          .filter(Boolean)
+          .join(', ')
+      )) ||
+      (await geocodeAddress(
+        [firstOffice.District, firstOffice.State, 'India'].filter(Boolean).join(', ')
+      ));
+    if (fallbackGeo) {
+      pinLat = fallbackGeo.lat;
+      pinLng = fallbackGeo.lng;
+    }
+  }
+
+  const results: PlaceSuggestionItem[] = [...dirMatches];
+  offices.slice(0, 10).forEach((po, idx) => {
+    const poName = clampString(po.Name, 60);
+    const district = clampString(
+      (po.Block && po.Block !== 'NA' && po.Block !== po.District ? `${po.Block} (${po.District})` : po.District) || osmCity,
+      BLUEPRINT_LIMITS.CITY_MAX
+    );
+    const cleanCity = clampString(po.District || osmCity, BLUEPRINT_LIMITS.CITY_MAX);
+    const state = clampString(po.State || osmState, 50);
+    if (!poName) return;
+    const already = results.some(
+      (r) =>
+        r.area.toLowerCase().includes(poName.toLowerCase()) ||
+        r.primaryName.toLowerCase().includes(poName.toLowerCase())
+    );
+    if (!already) {
+      results.push({
+        id: `pin_${pincode}_${idx}`,
+        primaryName: `${poName}, ${cleanCity || district}`,
+        secondaryLabel: `${state} · PIN ${pincode}`,
+        fullLabel: `${poName}, ${cleanCity || district}, ${state} ${pincode}`.slice(
+          0,
+          BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
+        ),
+        city: cleanCity || district,
+        area: poName,
+        state,
+        pincode,
+        lat: pinLat || 20.5937,
+        lng: pinLng || 78.9629,
+        source: 'indiapost',
+      });
+    }
+  });
+
+  if (results.length === 0 && pinLat && pinLng && osmCity) {
+    results.push({
+      id: `pin_${pincode}_center`,
+      primaryName: `${osmCity} (${pincode})`,
+      secondaryLabel: `${osmState || 'India'} · PIN ${pincode}`,
+      fullLabel: `${osmCity}, ${osmState || 'India'} ${pincode}`,
+      city: osmCity,
+      area: `${osmCity} Market`,
+      state: osmState,
+      pincode,
+      lat: pinLat,
+      lng: pinLng,
+      source: 'osm',
+    });
+  }
+
+  if (pincodeLookupCache.size > 300) {
+    pincodeLookupCache.clear();
+  }
+  pincodeLookupCache.set(pincode, results);
+  return results;
+}
+
+async function autocompleteIndiaPlaces(
+  rawQuery: string,
+  cityHint = '',
+  limit = 10
+): Promise<PlaceSuggestionItem[]> {
+  const q = rawQuery.trim().slice(0, 140);
+  if (q.length < 2) return [];
+
+  const cappedLimit = Math.max(1, Math.min(12, limit));
+  const cacheKey = `${normalizePlaceText(q)}|${normalizePlaceText(cityHint)}|${cappedLimit}`;
+  const cached = placesAutocompleteCache.get(cacheKey);
+  if (cached) return cached;
+
+  // 1. Check if query contains a 6-digit PIN code
+  const pinMatch = q.match(/\b([1-9][0-9]{5})\b/);
+  let pinResults: PlaceSuggestionItem[] = [];
+  if (pinMatch) {
+    pinResults = await lookupIndianPincode(pinMatch[1]);
+  }
+
+  // 2. Score curated Indian directory + multi-region hubs progressively by tokens
+  const normQuery = normalizePlaceText(q);
+  const queryTokens = normQuery
+    .split(' ')
+    .filter((t) => t.length >= 2 || /^\d+$/.test(t));
+
+  const scoredDir: Array<{ item: PlaceSuggestionItem; score: number }> = [];
+  for (const p of KNOWN_INDIA_PLACES) {
+    const hay = normalizePlaceText(
+      `${p.primaryName} ${p.area} ${p.city} ${p.state} ${p.pincode} ${p.fullLabel}`
+    );
+    let score = scoreTokensAgainstHaystack(queryTokens, hay);
+    if (score > 0) {
+      if (cityHint && hay.includes(normalizePlaceText(cityHint))) {
+        score += 3;
+      }
+      if (normalizePlaceText(p.primaryName).startsWith(normQuery)) {
+        score += 5;
+      }
+      scoredDir.push({
+        score,
+        item: {
+          id: p.id,
+          primaryName: p.primaryName,
+          secondaryLabel: p.secondaryLabel,
+          fullLabel: p.fullLabel,
+          city: p.city,
+          area: p.area,
+          state: p.state,
+          pincode: p.pincode,
+          lat: p.lat,
+          lng: p.lng,
+          source: 'directory',
+        },
+      });
+    }
+  }
+  scoredDir.sort((a, b) => b.score - a.score);
+
+  // 3. Query OpenStreetMap Nominatim + India Post locality API in parallel for pan-India coverage
+  const firstLocalityTerm = q.split(',')[0].trim();
+  const [osmItems, postOfficeItems] = await Promise.all([
+    (async (): Promise<PlaceSuggestionItem[]> => {
+      const items: PlaceSuggestionItem[] = [];
+      try {
+        const searchQ =
+          cityHint && !normQuery.includes(normalizePlaceText(cityHint))
+            ? `${q}, ${cityHint}`
+            : q;
+        const params = new URLSearchParams({
+          format: 'jsonv2',
+          limit: String(cappedLimit),
+          countrycodes: 'in',
+          addressdetails: '1',
+          q: searchQ,
+        });
+        const res = await fetchWithTimeout(
+          `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+          {
+            headers: {
+              'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
+              'Accept-Language': 'en',
+            },
+          },
+          3500
+        );
+        if (res.ok) {
+          const arr = (await res.json()) as Array<{
+            place_id?: number;
+            lat?: string;
+            lon?: string;
+            display_name?: string;
+            name?: string;
+            address?: Record<string, string>;
+          }>;
+          for (const entry of arr) {
+            const lat = Number(entry.lat);
+            const lng = Number(entry.lon);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+            const addr = entry.address || {};
+            const city =
+              addr.city || addr.town || addr.village || addr.state_district || addr.county || '';
+            const area =
+              entry.name || addr.road || addr.neighbourhood || addr.suburb || city || q;
+            const state = addr.state || '';
+            const postcode = (addr.postcode || '').replace(/\D/g, '').slice(0, 6);
+            const primaryName = clampString(
+              [area, addr.suburb && addr.suburb !== area ? addr.suburb : '']
+                .filter(Boolean)
+                .join(', '),
+              80,
+              q
+            );
+            const secondaryLabel = [city, state, postcode].filter(Boolean).join(', ');
+            const fullLabel = clampString(
+              entry.display_name || `${primaryName}, ${secondaryLabel}`,
+              BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
+            );
+            items.push({
+              id: `osm_${entry.place_id || `${lat.toFixed(4)}_${lng.toFixed(4)}`}`,
+              primaryName,
+              secondaryLabel,
+              fullLabel,
+              city: clampString(city || area, BLUEPRINT_LIMITS.CITY_MAX),
+              area: clampString(area, BLUEPRINT_LIMITS.AREA_MAX),
+              state,
+              pincode: clampString(postcode, BLUEPRINT_LIMITS.PINCODE_MAX),
+              lat,
+              lng,
+              source: 'osm',
+            });
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+      return items;
+    })(),
+    (async (): Promise<Array<{ name: string; city: string; state: string; pincode: string }>> => {
+      if (pinMatch || firstLocalityTerm.length < 3) return [];
+      try {
+        const res = await fetchWithTimeout(
+          `https://api.postalpincode.in/postoffice/${encodeURIComponent(firstLocalityTerm)}`,
+          { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
+          3200
+        );
+        if (!res.ok) return [];
+        const json = (await res.json()) as Array<{
+          Status?: string;
+          PostOffice?: Array<{
+            Name?: string;
+            District?: string;
+            State?: string;
+            Pincode?: string;
+          }>;
+        }>;
+        const list = json?.[0]?.Status === 'Success' ? json[0].PostOffice || [] : [];
+        return list
+          .filter((po) => po.Name && po.District && po.Pincode)
+          .slice(0, 8)
+          .map((po) => ({
+            name: clampString(po.Name, BLUEPRINT_LIMITS.AREA_MAX),
+            city: clampString(po.District, BLUEPRINT_LIMITS.CITY_MAX),
+            state: clampString(po.State, 50),
+            pincode: clampString(po.Pincode, BLUEPRINT_LIMITS.PINCODE_MAX),
+          }));
+      } catch {
+        return [];
+      }
+    })(),
+  ]);
+
+  // Enrich OSM items missing a pincode using matching India Post offices when available
+  for (const osm of osmItems) {
+    if (!osm.pincode && postOfficeItems.length > 0) {
+      const match = postOfficeItems.find(
+        (po) =>
+          normalizePlaceText(po.city) === normalizePlaceText(osm.city) ||
+          normalizePlaceText(osm.fullLabel).includes(normalizePlaceText(po.city))
+      );
+      if (match) {
+        osm.pincode = match.pincode;
+        if (!osm.secondaryLabel.includes(match.pincode)) {
+          osm.secondaryLabel = [osm.secondaryLabel, `PIN ${match.pincode}`].filter(Boolean).join(' · ');
+        }
+      }
+    }
+  }
+
+  // Convert India Post locality results (useful for localities not returned by Nominatim)
+  const filteredPostOffices =
+    queryTokens.length >= 2
+      ? postOfficeItems.filter((po) => {
+          const hay = normalizePlaceText(`${po.name} ${po.city} ${po.state} ${po.pincode}`);
+          const hits = queryTokens.filter((t) => hay.includes(t)).length;
+          return hits >= Math.min(2, queryTokens.length);
+        })
+      : postOfficeItems;
+
+  const extraPostItems: PlaceSuggestionItem[] = [];
+  for (const po of filteredPostOffices.slice(0, 4)) {
+    const alreadyExists =
+      scoredDir.some(
+        (d) =>
+          normalizePlaceText(d.item.city) === normalizePlaceText(po.city) &&
+          normalizePlaceText(d.item.area).includes(normalizePlaceText(po.name))
+      ) ||
+      osmItems.some(
+        (o) =>
+          normalizePlaceText(o.city) === normalizePlaceText(po.city) &&
+          normalizePlaceText(o.area).includes(normalizePlaceText(po.name))
+      );
+    if (alreadyExists) continue;
+
+    // Resolve coordinates using matching OSM item in same city or geocode District centroid
+    const sameCityCoord =
+      osmItems.find((o) => normalizePlaceText(o.city) === normalizePlaceText(po.city)) ||
+      scoredDir.find((d) => normalizePlaceText(d.item.city) === normalizePlaceText(po.city))?.item;
+    let poLat = sameCityCoord?.lat ?? 0;
+    let poLng = sameCityCoord?.lng ?? 0;
+    if (!poLat || !poLng) {
+      const geo = await geocodeAddress(`${po.name}, ${po.city}, ${po.state}, India`);
+      if (geo) {
+        poLat = geo.lat;
+        poLng = geo.lng;
+      }
+    }
+    if (poLat && poLng) {
+      extraPostItems.push({
+        id: `po_${po.pincode}_${normalizePlaceText(po.name).replace(/\s+/g, '_')}`,
+        primaryName: `${po.name}, ${po.city}`,
+        secondaryLabel: `${po.state} · PIN ${po.pincode}`,
+        fullLabel: `${po.name}, ${po.city}, ${po.state} ${po.pincode}`.slice(
+          0,
+          BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
+        ),
+        city: po.city,
+        area: po.name,
+        state: po.state,
+        pincode: po.pincode,
+        lat: poLat,
+        lng: poLng,
+        source: 'indiapost',
+      });
+    }
+  }
+
+  // Merge pinResults -> scoredDir -> osmItems -> extraPostItems (deduplicated)
+  const merged: PlaceSuggestionItem[] = [];
+  const seenKeys = new Set<string>();
+  const pushUnique = (item: PlaceSuggestionItem) => {
+    const key = `${normalizePlaceText(item.primaryName)}|${normalizePlaceText(item.city)}`;
+    const coordKey = `${item.lat.toFixed(3)}_${item.lng.toFixed(3)}_${normalizePlaceText(item.primaryName)}`;
+    if (seenKeys.has(key) || seenKeys.has(coordKey)) return;
+    seenKeys.add(key);
+    seenKeys.add(coordKey);
+    merged.push(item);
+  };
+
+  pinResults.forEach(pushUnique);
+  scoredDir.forEach((s) => pushUnique(s.item));
+  const filteredOsm =
+    queryTokens.length >= 3
+      ? osmItems.filter((item) => {
+          const h = normalizePlaceText(`${item.primaryName} ${item.secondaryLabel} ${item.fullLabel}`);
+          const hits = queryTokens.filter((t) => h.includes(t)).length;
+          return hits >= Math.min(2, queryTokens.length);
+        })
+      : osmItems;
+
+  (filteredOsm.length > 0 ? filteredOsm : osmItems).forEach(pushUnique);
+  extraPostItems.forEach(pushUnique);
+
+  const finalResults = merged.slice(0, cappedLimit);
+  if (placesAutocompleteCache.size > 300) {
+    placesAutocompleteCache.clear();
+  }
+  placesAutocompleteCache.set(cacheKey, finalResults);
+  return finalResults;
 }
 
 function handleGeminiError(err: unknown, res: Response): void {
@@ -323,7 +1049,440 @@ function handleGeminiError(err: unknown, res: Response): void {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+
+  // Larger JSON limit strictly for short voice audio uploads
+  app.post(
+    '/api/ai/transcribe-audio',
+    express.json({ limit: '6mb' }),
+    optionalAuthAndRateLimit,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const audioBase64 =
+          typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.trim() : '';
+        const rawMime =
+          typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'audio/webm';
+        const mimeType = /^audio\/[a-z0-9.+-]+$/i.test(rawMime.split(';')[0])
+          ? rawMime.split(';')[0]
+          : 'audio/webm';
+        const lang: LanguageCode = VALID_LANGS.includes(req.body?.language)
+          ? req.body.language
+          : 'en';
+
+        if (!audioBase64 || audioBase64.length < 100) {
+          res.status(400).json({ error: 'No spoken audio captured. Please speak clearly.' });
+          return;
+        }
+
+        const ai = getAiClient();
+        const response = await generateWithFallback(ai, TRANSCRIBE_MODEL, {
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: audioBase64,
+                },
+              },
+              {
+                text: `Transcribe the spoken audio accurately. Preferred context language: ${LANG_NAMES[lang]} (speaker may use Hindi, Hinglish, Marathi, Bengali, Tamil, or English). Return only the spoken words.`,
+              },
+            ],
+          },
+        });
+
+        const text = clampString(response.text, 600);
+        if (!text) {
+          res.status(422).json({
+            error: 'Could not hear clear words. Please speak closer to the microphone or type below.',
+          });
+          return;
+        }
+
+        res.json({ text });
+      } catch (err) {
+        handleGeminiError(err, res);
+      }
+    }
+  );
+
   app.use(express.json({ limit: '100kb' }));
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ ok: true });
+  });
+
+  // Server-side Gemini TTS (Read-Aloud for Voice Assistant & Job Cards)
+  app.post('/api/ai/speak', optionalAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
+    try {
+      const text = clampString(req.body?.text, 450);
+      const lang: LanguageCode = VALID_LANGS.includes(req.body?.language)
+        ? req.body.language
+        : 'en';
+
+      if (!text) {
+        res.status(400).json({ error: 'Text is required for speech output.' });
+        return;
+      }
+
+      const ttsAi = getTtsClient();
+      const response = await ttsAi.models.generateContent({
+        model: TTS_MODEL,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text,
+                speechMetadata: {
+                  style: `Clear, friendly Indian local assistant speaking in ${LANG_NAMES[lang]}`,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: 'Kore' },
+            },
+          },
+        },
+      });
+
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        res.status(502).json({ error: 'Voice playback unavailable right now.' });
+        return;
+      }
+
+      res.json({
+        audioBase64: base64Audio,
+        mimeType: 'audio/wav',
+      });
+    } catch (err) {
+      handleGeminiError(err, res);
+    }
+  });
+
+  // Google-Assistant-style Guided Form Auto-Fill Assistant (works for Job Post & Registration/Profile)
+  app.post(
+    '/api/ai/assistant-form',
+    optionalAuthAndRateLimit,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const mode = req.body?.mode === 'profile' ? 'profile' : 'job_post';
+        const message = clampString(req.body?.message, 700);
+        const lang: LanguageCode = VALID_LANGS.includes(req.body?.language)
+          ? req.body.language
+          : 'en';
+        const todayDate = BLUEPRINT_LIMITS.DATE_PATTERN.test(req.body?.todayDate)
+          ? String(req.body.todayDate)
+          : computeLocalDate(0);
+        const currentDraft =
+          req.body?.currentDraft && typeof req.body.currentDraft === 'object'
+            ? (req.body.currentDraft as Record<string, unknown>)
+            : {};
+        const historyArr = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
+
+        if (message.length < 2) {
+          res.status(400).json({ error: 'Please speak or type your details.' });
+          return;
+        }
+
+        const ai = getAiClient();
+
+        if (mode === 'job_post') {
+          const response = await generateWithFallback(ai, MODEL_NAME, {
+            contents: `Today's date is ${todayDate}.
+Current job form draft JSON:
+${JSON.stringify(currentDraft)}
+
+Recent assistant turns:
+${JSON.stringify(historyArr)}
+
+User's latest voice/text message:
+"${message}"
+
+Extract or update any job posting fields mentioned by the user, keep existing valid draft values unless updated, check which core fields are still missing (title, shopName, category, wageAmount, wageType, scheduleType, shiftHours, city, area, workersNeeded, description, contactPhone if showPhone is true), and reply warmly in ${LANG_NAMES[lang]} guiding them on what was filled and what (if anything) is still needed.`,
+            config: {
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              systemInstruction: `You are KaamSetu's friendly voice form assistant for Indian shopkeepers who find forms hard to type.
+Speak in very simple, warm everyday ${LANG_NAMES[lang]} (2-3 short sentences max in reply so it reads aloud easily).
+Always infer helpful defaults when the user describes work naturally (e.g. if they mention "loading work tomorrow 700 rupees", fill title, description, category="loading", wageAmount=700, wageType="daily", scheduleType="tomorrow", shiftHours="9:00 AM - 6:00 PM", workersNeeded=1).
+ALWAYS populate city, area, wageAmount, workersNeeded, title, shopName, and description whenever mentioned or already present in currentDraft (return "" or 0 only if truly not mentioned yet).
+Only ask for fields that are genuinely still empty (like city/area, shop name, or contact phone).`,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  reply: { type: Type.STRING },
+                  title: { type: Type.STRING },
+                  shopName: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  category: { type: Type.STRING, enum: VALID_CATEGORIES },
+                  subCategory: { type: Type.STRING },
+                  wageAmount: { type: Type.NUMBER },
+                  wageType: { type: Type.STRING, enum: VALID_WAGE_TYPES },
+                  scheduleType: { type: Type.STRING, enum: VALID_SCHEDULES },
+                  workDate: { type: Type.STRING },
+                  endDate: { type: Type.STRING },
+                  numberOfDays: { type: Type.INTEGER },
+                  shiftHours: { type: Type.STRING },
+                  city: { type: Type.STRING },
+                  area: { type: Type.STRING },
+                  pincode: { type: Type.STRING },
+                  workersNeeded: { type: Type.INTEGER },
+                  contactPhone: { type: Type.STRING },
+                  missingFields: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  isComplete: { type: Type.BOOLEAN },
+                },
+                required: [
+                  'reply',
+                  'title',
+                  'shopName',
+                  'description',
+                  'category',
+                  'wageAmount',
+                  'wageType',
+                  'scheduleType',
+                  'workDate',
+                  'shiftHours',
+                  'city',
+                  'area',
+                  'workersNeeded',
+                  'missingFields',
+                  'isComplete',
+                ],
+              },
+            },
+          });
+
+          const parsed = JSON.parse((response.text ?? '{}').trim()) as Record<string, unknown>;
+          const patch: Record<string, unknown> = {};
+
+          const title = clampString(parsed.title, BLUEPRINT_LIMITS.JOB_TITLE_MAX);
+          if (title.length >= 3) patch.title = title;
+          const shopName = clampString(parsed.shopName, BLUEPRINT_LIMITS.SHOP_NAME_MAX);
+          if (shopName) patch.shopName = shopName;
+          const description = clampString(parsed.description, BLUEPRINT_LIMITS.JOB_DESC_MAX);
+          if (description.length >= 10) patch.description = description;
+          if (VALID_CATEGORIES.includes(parsed.category as JobCategory)) {
+            patch.category = parsed.category;
+          }
+          const subCategory = clampString(parsed.subCategory, BLUEPRINT_LIMITS.SUBCATEGORY_MAX);
+          if (subCategory) patch.subCategory = subCategory;
+          const wageRaw = Number(parsed.wageAmount);
+          if (Number.isFinite(wageRaw) && wageRaw > 0 && wageRaw <= BLUEPRINT_LIMITS.WAGE_MAX) {
+            patch.wageAmount = Math.round(wageRaw);
+          }
+          if (VALID_WAGE_TYPES.includes(parsed.wageType as WageType)) {
+            patch.wageType = parsed.wageType;
+          }
+          if (VALID_SCHEDULES.includes(parsed.scheduleType as ScheduleType)) {
+            patch.scheduleType = parsed.scheduleType;
+          }
+          if (BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.workDate || ''))) {
+            patch.workDate = String(parsed.workDate);
+          }
+          const daysRaw = Math.round(Number(parsed.numberOfDays));
+          if (
+            Number.isInteger(daysRaw) &&
+            daysRaw >= 1 &&
+            daysRaw <= BLUEPRINT_LIMITS.WORK_DAYS_MAX
+          ) {
+            patch.numberOfDays = daysRaw;
+            if (daysRaw > 1) {
+              patch.scheduleType = 'date_range';
+              const startD = String(patch.workDate || currentDraft.workDate || todayDate);
+              if (BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.endDate || ''))) {
+                patch.endDate = String(parsed.endDate);
+              } else if (BLUEPRINT_LIMITS.DATE_PATTERN.test(startD)) {
+                patch.endDate = addDaysToYyyyMmDd(startD, daysRaw - 1);
+              }
+            }
+          } else if (BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.endDate || ''))) {
+            patch.endDate = String(parsed.endDate);
+          }
+          const shiftHours = clampString(parsed.shiftHours, BLUEPRINT_LIMITS.SHIFT_HOURS_MAX);
+          if (shiftHours) patch.shiftHours = shiftHours;
+          const city = clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX);
+          if (city.length >= 2) patch.city = city;
+          const area = clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX);
+          if (area.length >= 2) patch.area = area;
+          const pincode = clampString(parsed.pincode, BLUEPRINT_LIMITS.PINCODE_MAX);
+          if (BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode)) {
+            patch.pincode = pincode;
+          }
+          const workersRaw = Math.round(Number(parsed.workersNeeded));
+          if (
+            Number.isInteger(workersRaw) &&
+            workersRaw >= 1 &&
+            workersRaw <= BLUEPRINT_LIMITS.WORKERS_NEEDED_MAX
+          ) {
+            patch.workersNeeded = workersRaw;
+          }
+          const contactPhone = clampString(parsed.contactPhone, BLUEPRINT_LIMITS.PHONE_MAX);
+          if (contactPhone.replace(/\D/g, '').length >= 7) {
+            patch.contactPhone = contactPhone;
+          }
+
+          const effectiveCity = String(patch.city || currentDraft.city || '').trim();
+          const effectiveArea = String(patch.area || currentDraft.area || '').trim();
+          if ((patch.city || patch.area || patch.pincode) && (effectiveArea || effectiveCity)) {
+            const suggestions = await autocompleteIndiaPlaces(
+              [effectiveArea, effectiveCity, patch.pincode || ''].filter(Boolean).join(', '),
+              effectiveCity,
+              1
+            );
+            if (suggestions[0]) {
+              patch.lat = suggestions[0].lat;
+              patch.lng = suggestions[0].lng;
+              patch.locationLabel = suggestions[0].fullLabel;
+              if (!patch.pincode && suggestions[0].pincode) {
+                patch.pincode = suggestions[0].pincode;
+              }
+            } else {
+              let geo = effectiveArea && effectiveCity
+                ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`)
+                : null;
+              if (!geo && effectiveCity) {
+                geo = await geocodeAddress(effectiveCity);
+              }
+              if (geo) {
+                patch.lat = geo.lat;
+                patch.lng = geo.lng;
+                patch.locationLabel = geo.label;
+              }
+            }
+          }
+
+          const mergedCheck = {
+            title: String(patch.title || currentDraft.title || '').trim(),
+            shopName: String(patch.shopName || currentDraft.shopName || '').trim(),
+            description: String(patch.description || currentDraft.description || '').trim(),
+            wageAmount: Number(patch.wageAmount || currentDraft.wageAmount || 0),
+            city: effectiveCity,
+            area: effectiveArea,
+          };
+          const computedMissing: string[] = [];
+          if (mergedCheck.title.length < 3) computedMissing.push('title');
+          if (!mergedCheck.shopName) computedMissing.push('shopName');
+          if (mergedCheck.description.length < 10) computedMissing.push('description');
+          if (!(mergedCheck.wageAmount > 0)) computedMissing.push('wageAmount');
+          if (mergedCheck.city.length < 2) computedMissing.push('city');
+          if (mergedCheck.area.length < 2) computedMissing.push('area');
+
+          const modelMissing = Array.isArray(parsed.missingFields)
+            ? parsed.missingFields.map((f) => clampString(f, 40)).filter(Boolean)
+            : [];
+          const combinedMissing = Array.from(new Set([...computedMissing, ...modelMissing])).slice(
+            0,
+            8
+          );
+
+          res.json({
+            reply: clampString(parsed.reply, 600, 'Details updated in your form.'),
+            jobPatch: patch,
+            missingFields: combinedMissing,
+            isComplete: computedMissing.length === 0 && Boolean(parsed.isComplete),
+          });
+          return;
+        }
+
+        // mode === 'profile'
+        const response = await generateWithFallback(ai, MODEL_NAME, {
+          contents: `Current user registration/profile draft JSON:
+${JSON.stringify(currentDraft)}
+
+Recent assistant turns:
+${JSON.stringify(historyArr)}
+
+User's latest voice/text message:
+"${message}"
+
+Extract or update registration details (displayName, role: 'worker'|'shopper', phone, city, area, preferredCategory, skills). Keep existing values unless changed. Reply warmly in ${LANG_NAMES[lang]} (2 short sentences) saying what was filled and asking for any missing required fields (name, phone number, city).`,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction: `You are KaamSetu's friendly voice registration assistant helping Indian workers and shopkeepers fill their profile without typing hassle.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                reply: { type: Type.STRING },
+                displayName: { type: Type.STRING },
+                role: { type: Type.STRING, enum: ['worker', 'shopper'] },
+                phone: { type: Type.STRING },
+                city: { type: Type.STRING },
+                area: { type: Type.STRING },
+                preferredCategory: { type: Type.STRING, enum: VALID_CATEGORIES },
+                skills: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+                missingFields: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+                isComplete: { type: Type.BOOLEAN },
+              },
+              required: [
+                'reply',
+                'displayName',
+                'phone',
+                'city',
+                'area',
+                'skills',
+                'missingFields',
+                'isComplete',
+              ],
+            },
+          },
+        });
+
+        const parsed = JSON.parse((response.text ?? '{}').trim()) as Record<string, unknown>;
+        const patch: Record<string, unknown> = {};
+        const displayName = clampString(parsed.displayName, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX);
+        if (displayName) patch.displayName = displayName;
+        if (parsed.role === 'worker' || parsed.role === 'shopper') {
+          patch.role = parsed.role;
+        }
+        const phone = clampString(parsed.phone, BLUEPRINT_LIMITS.PHONE_MAX);
+        if (phone.replace(/\D/g, '').length >= 7) {
+          patch.phone = phone;
+        }
+        const city = clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX);
+        if (city) patch.city = city;
+        const area = clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX);
+        if (area) patch.area = area;
+        if (VALID_CATEGORIES.includes(parsed.preferredCategory as JobCategory)) {
+          patch.preferredCategory = parsed.preferredCategory;
+        }
+        if (Array.isArray(parsed.skills)) {
+          const skills = parsed.skills
+            .map((s) => clampString(s, BLUEPRINT_LIMITS.SKILL_MAX_LEN))
+            .filter(Boolean)
+            .slice(0, BLUEPRINT_LIMITS.SKILLS_MAX_COUNT);
+          if (skills.length > 0) patch.skills = skills;
+        }
+
+        res.json({
+          reply: clampString(parsed.reply, 600, 'Profile details updated.'),
+          profilePatch: patch,
+          missingFields: Array.isArray(parsed.missingFields)
+            ? parsed.missingFields.map((f) => clampString(f, 40)).filter(Boolean).slice(0, 6)
+            : [],
+          isComplete: Boolean(parsed.isComplete),
+        });
+      } catch (err) {
+        handleGeminiError(err, res);
+      }
+    }
+  );
 
   // 1. Voice/Text -> Structured Job Post
   app.post('/api/ai/parse-job', requireAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
@@ -343,8 +1502,7 @@ async function startServer() {
       }
 
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateWithFallback(ai, MODEL_NAME, {
         contents: `Today's date is ${todayDate}. Default city if not mentioned: "${defaultCity || 'Mumbai'}".
 Shopkeeper request (may be Hindi, Hinglish, Marathi, Bengali, Tamil, or English):
 "${rawText}"
@@ -365,6 +1523,7 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
                 type: Type.STRING,
                 enum: VALID_CATEGORIES,
               },
+              subCategory: { type: Type.STRING, description: 'Specific work sub-type if mentioned' },
               wageAmount: { type: Type.NUMBER, description: 'Numeric wage in INR (>0)' },
               wageType: {
                 type: Type.STRING,
@@ -375,9 +1534,11 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
                 enum: VALID_SCHEDULES,
               },
               workDate: { type: Type.STRING, description: 'YYYY-MM-DD resolved from todayDate' },
+              numberOfDays: { type: Type.INTEGER, description: 'Number of days if multi-day work mentioned (1-90)' },
               shiftHours: { type: Type.STRING, description: 'Working hours e.g. 9:00 AM - 6:00 PM' },
               city: { type: Type.STRING },
               area: { type: Type.STRING, description: 'Market or neighborhood area' },
+              pincode: { type: Type.STRING, description: '6-digit Indian PIN code if mentioned' },
               workersNeeded: { type: Type.INTEGER, description: 'Number of helpers needed (1-50)' },
             },
             required: [
@@ -406,7 +1567,7 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
       const wageType: WageType = VALID_WAGE_TYPES.includes(parsed.wageType as WageType)
         ? (parsed.wageType as WageType)
         : 'daily';
-      const scheduleType: ScheduleType = VALID_SCHEDULES.includes(
+      const scheduleTypeRaw: ScheduleType = VALID_SCHEDULES.includes(
         parsed.scheduleType as ScheduleType
       )
         ? (parsed.scheduleType as ScheduleType)
@@ -430,11 +1591,35 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
         ? String(parsed.workDate)
         : todayDate;
 
+      const daysRaw = Math.round(Number(parsed.numberOfDays));
+      const numberOfDays =
+        Number.isInteger(daysRaw) &&
+        daysRaw >= 1 &&
+        daysRaw <= BLUEPRINT_LIMITS.WORK_DAYS_MAX
+          ? daysRaw
+          : undefined;
+      const scheduleType: ScheduleType =
+        numberOfDays && numberOfDays > 1 ? 'date_range' : scheduleTypeRaw;
+      const endDate =
+        numberOfDays && numberOfDays > 1
+          ? addDaysToYyyyMmDd(workDate, numberOfDays - 1)
+          : undefined;
+
       const city = clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX, defaultCity || 'Mumbai');
       const area = clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX, 'Main Market');
+      const subCategory = clampString(parsed.subCategory, BLUEPRINT_LIMITS.SUBCATEGORY_MAX);
+      const pincodeRaw = clampString(parsed.pincode, BLUEPRINT_LIMITS.PINCODE_MAX);
+      const pincode = BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincodeRaw) ? pincodeRaw : undefined;
 
       // Auto-geocode extracted area + city so the pin drops on the map automatically
-      let geo = await geocodeAddress(`${area}, ${city}`);
+      const suggestions = await autocompleteIndiaPlaces(
+        [area, city, pincode || ''].filter(Boolean).join(', '),
+        city,
+        1
+      );
+      let geo: GeoPointResult | null = suggestions[0]
+        ? { lat: suggestions[0].lat, lng: suggestions[0].lng, label: suggestions[0].fullLabel }
+        : await geocodeAddress(`${area}, ${city}`);
       if (!geo && city) {
         geo = await geocodeAddress(city);
       }
@@ -448,10 +1633,13 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
           rawText.slice(0, BLUEPRINT_LIMITS.JOB_DESC_MAX)
         ),
         category,
+        ...(subCategory ? { subCategory } : {}),
         wageAmount,
         wageType,
         scheduleType,
         workDate,
+        ...(endDate ? { endDate } : {}),
+        ...(numberOfDays ? { numberOfDays } : {}),
         shiftHours: clampString(
           parsed.shiftHours,
           BLUEPRINT_LIMITS.SHIFT_HOURS_MAX,
@@ -459,6 +1647,7 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
         ),
         city,
         area,
+        ...(pincode ? { pincode } : {}),
         workersNeeded,
         lat: geo?.lat,
         lng: geo?.lng,
@@ -471,11 +1660,47 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
     }
   });
 
-  // Server-side Geocoding & Reverse Geocoding
-  app.post('/api/geocode', requireAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
+  // Progressive Place Autocomplete & PIN Code Lookup across India
+  app.post(
+    '/api/places-autocomplete',
+    optionalAuthAndRateLimit,
+    async (req: AuthedRequest, res: Response) => {
+      const query = clampString(req.body?.query, 140);
+      const cityHint = clampString(req.body?.cityHint, 60);
+      const limit = Number(req.body?.limit) || 10;
+      if (query.length < 2) {
+        res.json({ suggestions: [] });
+        return;
+      }
+      const suggestions = await autocompleteIndiaPlaces(query, cityHint, limit);
+      res.json({ suggestions });
+    }
+  );
+
+  app.post(
+    '/api/pincode',
+    optionalAuthAndRateLimit,
+    async (req: AuthedRequest, res: Response) => {
+      const pincode = clampString(req.body?.pincode, 10).replace(/\D/g, '');
+      if (!BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode)) {
+        res.status(400).json({ error: 'Please enter a valid 6-digit Indian PIN code.' });
+        return;
+      }
+      const suggestions = await lookupIndianPincode(pincode);
+      res.json({ suggestions });
+    }
+  );
+
+  // Server-side Geocoding & Reverse Geocoding (supports signed-out Work Board area lookup)
+  app.post('/api/geocode', optionalAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
     const q = clampString(req.body?.query, 200);
     if (q.length < 2) {
       res.status(400).json({ error: 'Please enter a valid area, market, or address.' });
+      return;
+    }
+    const auto = await autocompleteIndiaPlaces(q, '', 1);
+    if (auto[0]) {
+      res.json({ lat: auto[0].lat, lng: auto[0].lng, label: auto[0].fullLabel });
       return;
     }
     const geo = await geocodeAddress(q);
@@ -490,7 +1715,7 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
 
   app.post(
     '/api/reverse-geocode',
-    requireAuthAndRateLimit,
+    optionalAuthAndRateLimit,
     async (req: AuthedRequest, res: Response) => {
       const lat = Number(req.body?.lat);
       const lng = Number(req.body?.lng);
@@ -505,8 +1730,8 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
         res.status(400).json({ error: 'Invalid coordinates.' });
         return;
       }
-      const label = await reverseGeocodePoint(lat, lng);
-      res.json({ label });
+      const geo = await reverseGeocodePoint(lat, lng);
+      res.json(geo);
     }
   );
 
@@ -523,8 +1748,7 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
         }
 
         const ai = getAiClient();
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
+        const response = await generateWithFallback(ai, MODEL_NAME, {
           contents: `Worker self-description (may be Hindi, Hinglish, Marathi, Bengali, Tamil, or English):
 "${rawText}"
 
@@ -581,17 +1805,21 @@ Extract the worker's skills (short tags, max 8), best matching category, city, a
     }
   );
 
-  // 3. Fair-Wage Hint
+  // 3. Grounded Market-Value Fair-Wage Hint
   app.post('/api/ai/wage-hint', requireAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
     try {
       const category: JobCategory = VALID_CATEGORIES.includes(req.body?.category)
         ? req.body.category
         : 'shop_helper';
+      const subCategory = clampString(req.body?.subCategory, BLUEPRINT_LIMITS.SUBCATEGORY_MAX, '');
       const wageType: WageType = VALID_WAGE_TYPES.includes(req.body?.wageType)
         ? req.body.wageType
         : 'daily';
       const wageAmount = Number(req.body?.wageAmount);
       const city = clampString(req.body?.city, BLUEPRINT_LIMITS.CITY_MAX, 'Indian city');
+      const shiftHours = clampString(req.body?.shiftHours, BLUEPRINT_LIMITS.SHIFT_HOURS_MAX, '9:00 AM - 6:00 PM');
+      const daysRaw = Number(req.body?.numberOfDays);
+      const numberOfDays = Number.isFinite(daysRaw) && daysRaw >= 1 ? Math.min(90, Math.round(daysRaw)) : 1;
       const language: LanguageCode = VALID_LANGS.includes(req.body?.language)
         ? req.body.language
         : 'en';
@@ -601,54 +1829,73 @@ Extract the worker's skills (short tags, max 8), best matching category, city, a
         return;
       }
 
-      const ai = getAiClient();
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: `Evaluate this local work wage in India:
-- Category: ${category}
-- Pay basis: ${wageType}
-- Offered wage: ₹${wageAmount}
-- City: ${city}
-Respond in ${LANG_NAMES[language]} using very simple words.`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction:
-            'You provide realistic local Indian city wage benchmarks (INR) for daily-wage and shop helper work. Flag wages as "low" if noticeably below typical fair market rates for that city and pay basis, "fair" if within range, or "above_average" if generous. Keep explanations short and practical.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              averageMin: { type: Type.NUMBER },
-              averageMax: { type: Type.NUMBER },
-              assessment: {
-                type: Type.STRING,
-                enum: ['low', 'fair', 'above_average'],
-              },
-              hintText: { type: Type.STRING, description: 'Short range summary in user language' },
-              warningText: {
-                type: Type.STRING,
-                description: 'Gentle warning if wage is unusually low, otherwise empty string',
-              },
-            },
-            required: ['averageMin', 'averageMax', 'assessment', 'hintText', 'warningText'],
-          },
-        },
+      const benchmark = calculateMarketWageBenchmark({
+        category,
+        subCategory: subCategory || undefined,
+        wageType,
+        wageAmount,
+        city,
+        shiftHours,
+        numberOfDays,
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as Record<string, unknown>;
-      const minVal = Math.max(1, Math.round(Number(parsed.averageMin) || wageAmount * 0.8));
-      const maxVal = Math.max(minVal, Math.round(Number(parsed.averageMax) || wageAmount * 1.2));
-      const assessment = ['low', 'fair', 'above_average'].includes(String(parsed.assessment))
-        ? (String(parsed.assessment) as 'low' | 'fair' | 'above_average')
-        : 'fair';
+      let hintText = `${benchmark.cityTierLabel} (${benchmark.hoursCount}h shift): Fair rate ₹${benchmark.min}–₹${benchmark.max} (recommended ₹${benchmark.recommended}).`;
+      let warningText =
+        benchmark.assessment === 'low'
+          ? `Offered ₹${wageAmount} (~₹${benchmark.perHourEquivalent}/hr) is below typical local market pay (₹${benchmark.min}–₹${benchmark.max}).`
+          : '';
+
+      try {
+        const ai = getAiClient();
+        const response = await generateWithFallback(ai, MODEL_NAME, {
+          contents: `Write a very short, practical wage check explanation in ${LANG_NAMES[language]} using these exact calculated Indian market figures:
+- Work: ${category}${subCategory ? ` (${subCategory})` : ''}
+- City: ${city} (${benchmark.cityTierLabel})
+- Working hours: ${shiftHours} (${benchmark.hoursCount} hrs/day)${benchmark.isNight ? ' [Night Shift]' : ''}
+- Days: ${numberOfDays}
+- Pay basis: ${wageType}
+- Offered wage: ₹${wageAmount} (~₹${benchmark.perHourEquivalent}/hr)
+- Grounded market range: ₹${benchmark.min} to ₹${benchmark.max} (recommended ₹${benchmark.recommended})
+- Assessment: ${benchmark.assessment}
+Keep hintText <= 220 chars. Only include warningText if assessment is "low".`,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction:
+              'Explain the provided Indian local market wage benchmark clearly and simply in the requested language without altering the numbers.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                hintText: { type: Type.STRING },
+                warningText: { type: Type.STRING },
+              },
+              required: ['hintText', 'warningText'],
+            },
+          },
+        });
+        const parsed = JSON.parse((response.text ?? '{}').trim()) as Record<string, unknown>;
+        hintText = clampString(parsed.hintText, 260, hintText);
+        if (benchmark.assessment === 'low') {
+          warningText = clampString(parsed.warningText, 240, warningText);
+        } else {
+          warningText = '';
+        }
+      } catch {
+        // Use grounded benchmark copy if Gemini is temporarily busy or unavailable
+      }
 
       res.json({
         hint: {
-          averageMin: minVal,
-          averageMax: maxVal,
-          assessment,
-          hintText: clampString(parsed.hintText, 240, `Typical range: ₹${minVal} – ₹${maxVal}`),
-          warningText: clampString(parsed.warningText, 240, ''),
+          averageMin: benchmark.min,
+          averageMax: benchmark.max,
+          recommendedWage: benchmark.recommended,
+          hoursCount: benchmark.hoursCount,
+          cityTierLabel: benchmark.cityTierLabel,
+          perHourEquivalent: benchmark.perHourEquivalent,
+          totalProjectBudget: benchmark.totalProjectBudget,
+          assessment: benchmark.assessment,
+          hintText,
+          warningText,
         },
       });
     } catch (err) {
@@ -675,8 +1922,7 @@ Respond in ${LANG_NAMES[language]} using very simple words.`,
         }
 
         const ai = getAiClient();
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
+        const response = await generateWithFallback(ai, MODEL_NAME, {
           contents: `Translate the following local job posting into ${LANG_NAMES[targetLanguage]} using simple, natural words easy for workers to understand. Preserve numbers, timings, and rupee amounts accurately.
 Title: "${title}"
 Description: "${description}"
@@ -752,8 +1998,7 @@ Shift Hours: "${shiftHours}"`,
           : '';
 
         const ai = getAiClient();
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
+        const response = await generateWithFallback(ai, MODEL_NAME, {
           contents: `User role: ${role}. ${contextNote}
 User question: "${message}"
 Answer in ${LANG_NAMES[language]}.`,
@@ -803,11 +2048,22 @@ IMPORTANT SAFETY RULES:
 
   // Vite Dev Middleware or Static Production Build
   if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
+    const vitePromise = createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
+    }).catch((err) => {
+      console.error('Failed to initialize Vite dev middleware:', err);
+      throw err;
     });
-    app.use(vite.middlewares);
+
+    app.use(async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const vite = await vitePromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
@@ -826,4 +2082,7 @@ IMPORTANT SAFETY RULES:
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start KaamSetu server:', err);
+  process.exit(1);
+});

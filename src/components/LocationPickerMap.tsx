@@ -1,32 +1,65 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { LocateFixed } from 'lucide-react';
 
 interface LocationPickerMapProps {
   lat: number | null;
   lng: number | null;
+  locationLabel?: string;
+  pincode?: string;
+  userGpsCoords?: { lat: number; lng: number } | null;
+  recenterLabel?: string;
   onChange: (lat: number, lng: number) => void;
+  onRecenterGps?: () => void;
 }
 
 const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629]; // India center fallback
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function createPinIcon(): L.DivIcon {
   return L.divIcon({
     className: 'kaamsetu-pin',
-    html: `<div style="width:28px;height:28px;border-radius:9999px;background:#0f766e;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(15,23,42,0.35);"></div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    html: `<div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
+      <div style="width:26px;height:26px;border-radius:9999px;background:#0f766e;border:3px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.4);"></div>
+    </div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
+function createUserGpsIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'kaamsetu-gps-dot',
+    html: `<div style="width:16px;height:16px;border-radius:9999px;background:#2563eb;border:3px solid #ffffff;box-shadow:0 0 0 5px rgba(37,99,235,0.28);"></div>`,
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
   });
 }
 
 export function LocationPickerMap({
   lat,
   lng,
+  locationLabel,
+  pincode,
+  userGpsCoords,
+  recenterLabel = 'Center on GPS',
   onChange,
+  onRecenterGps,
 }: LocationPickerMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  const gpsMarkerRef = useRef<L.Marker | null>(null);
+  const gpsCircleRef = useRef<L.Circle | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -34,8 +67,12 @@ export function LocationPickerMap({
     if (!containerRef.current || mapRef.current) return;
 
     const initialCenter: [number, number] =
-      lat !== null && lng !== null ? [lat, lng] : DEFAULT_CENTER;
-    const initialZoom = lat !== null && lng !== null ? 15 : 5;
+      lat !== null && lng !== null
+        ? [lat, lng]
+        : userGpsCoords
+          ? [userGpsCoords.lat, userGpsCoords.lng]
+          : DEFAULT_CENTER;
+    const initialZoom = lat !== null && lng !== null ? 16 : userGpsCoords ? 14 : 5;
 
     const map = L.map(containerRef.current, {
       center: initialCenter,
@@ -61,10 +98,13 @@ export function LocationPickerMap({
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
+      gpsMarkerRef.current = null;
+      gpsCircleRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Sync draggable work location marker + Google Maps-like popup
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -78,11 +118,25 @@ export function LocationPickerMap({
     }
 
     const pos: [number, number] = [lat, lng];
+    const popupHtml = `<div style="min-width:160px;font-family:sans-serif;">
+      <div style="font-weight:700;font-size:12px;color:#0f172a;margin-bottom:2px;">${escapeHtml(
+        locationLabel || 'Selected Work Location'
+      )}</div>
+      ${
+        pincode
+          ? `<div style="font-size:11px;color:#0f766e;font-weight:600;">PIN ${escapeHtml(pincode)}</div>`
+          : ''
+      }
+      <div style="font-size:10px;color:#64748b;margin-top:2px;">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
+    </div>`;
+
     if (!markerRef.current) {
       const marker = L.marker(pos, {
         draggable: true,
         icon: createPinIcon(),
-      }).addTo(map);
+      })
+        .addTo(map)
+        .bindPopup(popupHtml);
 
       marker.on('dragend', () => {
         const next = marker.getLatLng();
@@ -94,16 +148,68 @@ export function LocationPickerMap({
       markerRef.current = marker;
     } else {
       markerRef.current.setLatLng(pos);
+      markerRef.current.setPopupContent(popupHtml);
     }
 
-    const targetZoom = Math.max(map.getZoom(), 15);
-    map.setView(pos, targetZoom, { animate: true });
-  }, [lat, lng]);
+    const targetZoom = Math.max(map.getZoom(), 16);
+    map.flyTo(pos, targetZoom, { duration: 0.55 });
+  }, [lat, lng, locationLabel, pincode]);
+
+  // Sync blue live GPS dot & accuracy circle when available
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!userGpsCoords) {
+      if (gpsMarkerRef.current) {
+        gpsMarkerRef.current.remove();
+        gpsMarkerRef.current = null;
+      }
+      if (gpsCircleRef.current) {
+        gpsCircleRef.current.remove();
+        gpsCircleRef.current = null;
+      }
+      return;
+    }
+
+    const gpsPos: [number, number] = [userGpsCoords.lat, userGpsCoords.lng];
+    if (!gpsMarkerRef.current) {
+      gpsMarkerRef.current = L.marker(gpsPos, {
+        icon: createUserGpsIcon(),
+        interactive: false,
+      }).addTo(map);
+    } else {
+      gpsMarkerRef.current.setLatLng(gpsPos);
+    }
+
+    if (!gpsCircleRef.current) {
+      gpsCircleRef.current = L.circle(gpsPos, {
+        radius: 180,
+        color: '#2563eb',
+        weight: 1,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.12,
+        interactive: false,
+      }).addTo(map);
+    } else {
+      gpsCircleRef.current.setLatLng(gpsPos);
+    }
+  }, [userGpsCoords]);
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-64 sm:h-72 rounded-xl overflow-hidden border border-slate-300 z-0 relative"
-    />
+    <div className="relative w-full h-64 sm:h-72 rounded-xl overflow-hidden border border-slate-300 z-0">
+      <div ref={containerRef} className="w-full h-full" />
+      {onRecenterGps && (
+        <button
+          type="button"
+          onClick={onRecenterGps}
+          title={recenterLabel}
+          className="absolute top-3 right-3 z-[400] min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white/95 hover:bg-white border border-slate-300 rounded-lg shadow-md transition-colors"
+        >
+          <LocateFixed className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+          <span>{recenterLabel}</span>
+        </button>
+      )}
+    </div>
   );
 }

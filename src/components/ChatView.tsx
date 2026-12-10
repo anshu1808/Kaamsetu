@@ -13,12 +13,14 @@ import {
 import { ArrowLeft, MessageSquare, Send } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
-import { BLUEPRINT_LIMITS, ChatMessage, ChatThread } from '../types';
+import { BLUEPRINT_LIMITS, ChatMessage, ChatThread, LanguageCode } from '../types';
 import { sanitizeText } from '../utils/dates';
+import { VoiceMicButton } from './VoiceMicButton';
 
 interface ChatViewProps {
   uid: string;
   displayName: string;
+  language?: LanguageCode;
   threads: ChatThread[];
   activeChatId: string | null;
   t: TranslationDict;
@@ -28,6 +30,7 @@ interface ChatViewProps {
 export function ChatView({
   uid,
   displayName,
+  language = 'en',
   threads,
   activeChatId,
   t,
@@ -36,6 +39,7 @@ export function ChatView({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [voiceNoteError, setVoiceNoteError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const activeThread = threads.find((th) => th.id === activeChatId) || null;
@@ -212,27 +216,41 @@ export function ChatView({
               <div ref={bottomRef} />
             </div>
 
-            <form
-              onSubmit={handleSend}
-              className="p-3 sm:p-4 border-t border-slate-200 bg-white flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                maxLength={BLUEPRINT_LIMITS.CHAT_MSG_MAX}
-                placeholder={t.typeMessage}
-                className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-              <button
-                type="submit"
-                disabled={sending || !draft.trim()}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0"
+            <div className="border-t border-slate-200 bg-white">
+              {voiceNoteError && (
+                <div className="px-4 pt-2 text-xs text-red-700">{voiceNoteError}</div>
+              )}
+              <form
+                onSubmit={handleSend}
+                className="p-3 sm:p-4 flex items-center gap-2"
               >
-                <Send className="w-4 h-4" />
-                <span>{t.sendBtn}</span>
-              </button>
-            </form>
+                <VoiceMicButton
+                  language={language}
+                  t={t}
+                  onTranscript={(spoken) => {
+                    setVoiceNoteError(null);
+                    setDraft((prev) => (prev ? `${prev} ${spoken}` : spoken));
+                  }}
+                  onUnsupported={(msg) => setVoiceNoteError(msg)}
+                />
+                <input
+                  type="text"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  maxLength={BLUEPRINT_LIMITS.CHAT_MSG_MAX}
+                  placeholder={t.typeMessage}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+                <button
+                  type="submit"
+                  disabled={sending || !draft.trim()}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{t.sendBtn}</span>
+                </button>
+              </form>
+            </div>
           </>
         )}
       </div>
