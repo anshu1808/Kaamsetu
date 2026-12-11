@@ -12,6 +12,7 @@ export interface JobWithDistance extends JobPosting {
 interface JobsMapViewProps {
   jobs: JobWithDistance[];
   workerCoords: { lat: number; lng: number } | null;
+  radiusKm?: number;
   currentUid: string | null;
   language: LanguageCode;
   autoTranslate: boolean;
@@ -58,6 +59,7 @@ function createWorkerPin(): L.DivIcon {
 export function JobsMapView({
   jobs,
   workerCoords,
+  radiusKm,
   currentUid,
   language,
   autoTranslate,
@@ -87,7 +89,8 @@ export function JobsMapView({
     mappableJobs.find((j) => j.id === selectedJobId) || mappableJobs[0] || null;
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    const el = containerRef.current;
+    if (!el || mapRef.current) return;
 
     const initialCenter: [number, number] = workerCoords
       ? [workerCoords.lat, workerCoords.lng]
@@ -95,7 +98,7 @@ export function JobsMapView({
         ? [mappableJobs[0].lat, mappableJobs[0].lng]
         : [20.5937, 78.9629];
 
-    const map = L.map(containerRef.current, {
+    const map = L.map(el, {
       center: initialCenter,
       zoom: workerCoords || mappableJobs.length > 0 ? 12 : 5,
     });
@@ -108,7 +111,21 @@ export function JobsMapView({
     layerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      observer.observe(el);
+    }
+
     return () => {
+      window.clearTimeout(resizeTimer);
+      observer?.disconnect();
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
@@ -121,16 +138,18 @@ export function JobsMapView({
     const group = layerGroupRef.current;
     if (!map || !group) return;
 
+    map.invalidateSize();
     group.clearLayers();
     const boundsPoints: [number, number][] = [];
 
     if (workerCoords) {
       L.circle([workerCoords.lat, workerCoords.lng], {
-        radius: 250,
+        radius: radiusKm ? radiusKm * 1000 : 250,
         color: '#2563eb',
-        weight: 1,
+        weight: 1.5,
+        dashArray: radiusKm ? '4 4' : undefined,
         fillColor: '#3b82f6',
-        fillOpacity: 0.12,
+        fillOpacity: 0.08,
         interactive: false,
       }).addTo(group);
       L.marker([workerCoords.lat, workerCoords.lng], {
@@ -168,18 +187,18 @@ export function JobsMapView({
     }
 
     if (boundsPoints.length === 1) {
-      map.setView(boundsPoints[0], 14);
+      map.setView(boundsPoints[0], 13);
     } else if (boundsPoints.length > 1) {
       map.fitBounds(boundsPoints, { padding: [36, 36], maxZoom: 14 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobs, workerCoords?.lat, workerCoords?.lng, selectedJob?.id]);
+  }, [jobs, workerCoords?.lat, workerCoords?.lng, radiusKm, selectedJob?.id]);
 
   return (
     <div className="space-y-5">
       <div
         ref={containerRef}
-        className="w-full h-[360px] sm:h-[440px] rounded-2xl overflow-hidden border border-slate-200 z-0 relative"
+        className="w-full h-[360px] sm:h-[440px] rounded-2xl overflow-hidden border border-slate-200 z-0 relative bg-slate-100"
       />
 
       {selectedJob && (

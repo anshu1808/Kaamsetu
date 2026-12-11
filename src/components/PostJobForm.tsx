@@ -357,7 +357,7 @@ export function PostJobForm({
     setSuggestionsLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await autocompletePlacesClient(q, city.trim(), 10);
+        const res = await autocompletePlacesClient(q, city.trim(), 10, pincode.trim());
         if (!cancelled) {
           setPlaceSuggestions(res.suggestions || []);
         }
@@ -376,7 +376,7 @@ export function PostJobForm({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [addressQuery, city]);
+  }, [addressQuery, city, pincode]);
 
   // Hydrate empty city/area/phone if profile arrives after initial mount
   useEffect(() => {
@@ -625,18 +625,27 @@ export function PostJobForm({
     );
   };
 
-  const handleGeocodeAddress = async () => {
-    const q = addressQuery.trim();
+  const resolveAddressString = async (
+    rawQuery: string,
+    overrideCityHint?: string,
+    overridePinHint?: string
+  ) => {
+    const q = rawQuery.trim();
     if (q.length < 2) return;
     setLocationError(null);
     setLocating(true);
     setSuggestionsOpen(false);
+    const activeCityHint = (overrideCityHint ?? city).trim();
+    const activePinHint = (overridePinHint ?? pincode).trim();
     try {
-      const auto = await autocompletePlacesClient(q, city.trim(), 6);
+      const auto = await autocompletePlacesClient(q, activeCityHint, 6, activePinHint);
       if (auto.suggestions.length > 0) {
         await handleSelectPlaceSuggestion(auto.suggestions[0]);
       } else {
-        const res = await geocodeAddressClient(q);
+        const res = await geocodeAddressClient(q, activeCityHint, activePinHint);
+        if (res.city && !city.trim()) setCity(res.city);
+        if (res.area && !area.trim()) setArea(res.area);
+        if (res.pincode && !pincode.trim()) setPincode(res.pincode);
         await applyCoordinates(res.lat, res.lng, res.label);
       }
     } catch (err: unknown) {
@@ -644,6 +653,17 @@ export function PostJobForm({
     } finally {
       setLocating(false);
     }
+  };
+
+  const handleGeocodeAddress = async () => {
+    await resolveAddressString(addressQuery);
+  };
+
+  const handleResolveStructuredArea = async () => {
+    const combined = [area.trim(), city.trim(), pincode.trim()].filter(Boolean).join(', ');
+    if (combined.length < 2) return;
+    setAddressQuery(combined);
+    await resolveAddressString(combined, city.trim(), pincode.trim());
   };
 
   const handlePincodeChange = async (rawPin: string) => {
@@ -2103,15 +2123,28 @@ export function PostJobForm({
                       placeholder={t.areaPlaceholder}
                       className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
                     />
-                    {pinLocalities.length > 0 && customAreaMode && (
-                      <button
-                        type="button"
-                        onClick={() => setCustomAreaMode(false)}
-                        className="text-[11px] font-semibold text-teal-700 hover:underline"
-                      >
-                        {t.selectLocalityFromPin.replace('{pin}', pincode)}
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      {(area.trim().length >= 2 || city.trim().length >= 2) && (
+                        <button
+                          type="button"
+                          disabled={locating}
+                          onClick={handleResolveStructuredArea}
+                          className="text-[11px] font-semibold text-teal-700 hover:underline inline-flex items-center gap-1"
+                        >
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{t.pinAreaOnMapBtn}</span>
+                        </button>
+                      )}
+                      {pinLocalities.length > 0 && customAreaMode && (
+                        <button
+                          type="button"
+                          onClick={() => setCustomAreaMode(false)}
+                          className="text-[11px] font-semibold text-slate-600 hover:underline"
+                        >
+                          {t.selectLocalityFromPin.replace('{pin}', pincode)}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

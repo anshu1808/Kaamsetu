@@ -8,7 +8,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { Check, Database, Loader2, MessageSquare, Phone, Trash2, X } from 'lucide-react';
+import { Ban, Check, Database, Loader2, MessageSquare, Phone, Trash2, Undo2, X } from 'lucide-react';
 import { buildSampleTestJobs } from '../data/sampleJobs';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
@@ -45,6 +45,10 @@ export function ActivityView({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
+  const [confirmCancelJobId, setConfirmCancelJobId] = useState<string | null>(null);
+  const [cancelJobReason, setCancelJobReason] = useState('');
+  const [confirmWithdrawAppId, setConfirmWithdrawAppId] = useState<string | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
 
   const handleUpdateJobStatus = async (jobId: string, nextStatus: JobStatus) => {
     setBusyId(jobId);
@@ -54,6 +58,30 @@ export function ActivityView({
         status: nextStatus,
         updatedAt: serverTimestamp(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmCancelJob = async (jobId: string) => {
+    setBusyId(jobId);
+    const path = `jobs/${jobId}`;
+    const cleanReason = sanitizeText(cancelJobReason, BLUEPRINT_LIMITS.CANCEL_REASON_MAX);
+    try {
+      const payload: Record<string, unknown> = {
+        status: 'cancelled',
+        cancelledBy: 'employer',
+        cancelledAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanReason) {
+        payload.cancelReason = cleanReason;
+      }
+      await updateDoc(doc(db, 'jobs', jobId), payload);
+      setConfirmCancelJobId(null);
+      setCancelJobReason('');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     } finally {
@@ -84,6 +112,30 @@ export function ActivityView({
         status,
         updatedAt: serverTimestamp(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmWithdrawApplication = async (appId: string) => {
+    setBusyId(appId);
+    const path = `applications/${appId}`;
+    const cleanReason = sanitizeText(withdrawReason, BLUEPRINT_LIMITS.CANCEL_REASON_MAX);
+    try {
+      const payload: Record<string, unknown> = {
+        status: 'withdrawn',
+        cancelledBy: 'worker',
+        cancelledAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanReason) {
+        payload.cancelReason = cleanReason;
+      }
+      await updateDoc(doc(db, 'applications', appId), payload);
+      setConfirmWithdrawAppId(null);
+      setWithdrawReason('');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     } finally {
@@ -265,14 +317,18 @@ export function ActivityView({
                                 ? 'text-teal-700'
                                 : job.status === 'filled'
                                   ? 'text-amber-700'
-                                  : 'text-slate-600'
+                                  : job.status === 'cancelled'
+                                    ? 'text-red-700'
+                                    : 'text-slate-600'
                             }`}
                           >
                             {job.status === 'open'
                               ? t.statusOpen
                               : job.status === 'filled'
                                 ? t.recruitmentClosedBadge
-                                : t.statusClosed}
+                                : job.status === 'cancelled'
+                                  ? t.statusCancelled
+                                  : t.statusClosed}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono-num">
@@ -299,36 +355,100 @@ export function ActivityView({
                       </button>
                     </div>
 
-                    {job.status !== 'closed' && (
-                      <div className="flex flex-wrap gap-2">
-                        {job.status === 'open' ? (
+                    {job.status === 'cancelled' && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-0.5">
+                        <div className="font-semibold">{t.cancelledByEmployerLabel}</div>
+                        {job.cancelReason && <p className="text-red-800">{job.cancelReason}</p>}
+                      </div>
+                    )}
+
+                    {(job.status === 'open' || job.status === 'filled') && (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap gap-2">
+                          {job.status === 'open' ? (
+                            <button
+                              type="button"
+                              disabled={busyId === job.id}
+                              onClick={() => handleUpdateJobStatus(job.id, 'filled')}
+                              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors"
+                            >
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t.closeRecruitmentBtn}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyId === job.id}
+                              onClick={() => handleUpdateJobStatus(job.id, 'open')}
+                              className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors"
+                            >
+                              {t.reopenRecruitmentBtn}
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={busyId === job.id}
-                            onClick={() => handleUpdateJobStatus(job.id, 'filled')}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors"
+                            onClick={() => {
+                              setConfirmCancelJobId(job.id);
+                              setCancelJobReason('');
+                            }}
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors"
                           >
-                            <Check className="w-3.5 h-3.5 shrink-0" />
-                            <span>{t.closeRecruitmentBtn}</span>
+                            <Ban className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.cancelJobBtn}</span>
                           </button>
-                        ) : (
                           <button
                             type="button"
                             disabled={busyId === job.id}
-                            onClick={() => handleUpdateJobStatus(job.id, 'open')}
-                            className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors"
+                            onClick={() => handleUpdateJobStatus(job.id, 'closed')}
+                            className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                           >
-                            {t.reopenRecruitmentBtn}
+                            {t.closePermanentlyBtn}
                           </button>
+                        </div>
+
+                        {confirmCancelJobId === job.id && (
+                          <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl space-y-2.5">
+                            <p className="text-xs font-bold text-red-900">
+                              {t.confirmCancelJobTitle}
+                            </p>
+                            <label className="block">
+                              <span className="text-[11px] font-medium text-red-900">
+                                {t.cancelReasonField}
+                              </span>
+                              <input
+                                type="text"
+                                maxLength={BLUEPRINT_LIMITS.CANCEL_REASON_MAX}
+                                value={cancelJobReason}
+                                onChange={(e) => setCancelJobReason(e.target.value)}
+                                placeholder={t.cancelReasonPlaceholder}
+                                className="mt-1 w-full px-3 py-2 text-xs bg-white border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                              />
+                            </label>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busyId === job.id}
+                                onClick={() => handleConfirmCancelJob(job.id)}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg"
+                              >
+                                <Ban className="w-3.5 h-3.5 shrink-0" />
+                                <span>{t.confirmCancelJobBtn}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === job.id}
+                                onClick={() => {
+                                  setConfirmCancelJobId(null);
+                                  setCancelJobReason('');
+                                }}
+                                className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg"
+                              >
+                                {t.keepJobBtn}
+                              </button>
+                            </div>
+                          </div>
                         )}
-                        <button
-                          type="button"
-                          disabled={busyId === job.id}
-                          onClick={() => handleUpdateJobStatus(job.id, 'closed')}
-                          className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                        >
-                          {t.closePermanentlyBtn}
-                        </button>
                       </div>
                     )}
 
@@ -358,16 +478,31 @@ export function ActivityView({
                                     </a>
                                   )}
                                 </div>
-                                <span className="text-xs font-semibold text-slate-600">
+                                <span
+                                  className={`text-xs font-semibold ${
+                                    app.status === 'accepted'
+                                      ? 'text-emerald-700'
+                                      : app.status === 'withdrawn'
+                                        ? 'text-red-700'
+                                        : 'text-slate-600'
+                                  }`}
+                                >
                                   {app.status === 'accepted'
                                     ? t.acceptedBadge
                                     : app.status === 'declined'
                                       ? t.declinedBadge
-                                      : t.appliedBadge}
+                                      : app.status === 'withdrawn'
+                                        ? t.withdrawnBadge
+                                        : t.appliedBadge}
                                 </span>
                               </div>
                               {app.workerNote && (
                                 <p className="text-xs text-slate-600">{app.workerNote}</p>
+                              )}
+                              {app.status === 'withdrawn' && app.cancelReason && (
+                                <p className="text-xs text-red-700">
+                                  {t.cancelledByWorkerLabel}: {app.cancelReason}
+                                </p>
                               )}
                               <div className="flex flex-wrap items-center gap-2">
                                 <button
@@ -437,46 +572,122 @@ export function ActivityView({
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-              {myApplications.map((app) => (
-                <div
-                  key={app.id}
-                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <div className="text-xs text-slate-500 flex items-center gap-2">
-                      <span>{app.employerName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={`font-semibold ${
-                          app.status === 'accepted'
-                            ? 'text-emerald-700'
-                            : app.status === 'declined'
-                              ? 'text-slate-500'
-                              : 'text-amber-700'
-                        }`}
-                      >
-                        {app.status === 'accepted'
-                          ? t.acceptedBadge
-                          : app.status === 'declined'
-                            ? t.declinedBadge
-                            : t.appliedBadge}
-                      </span>
+              {myApplications.map((app) => {
+                const canWithdraw =
+                  app.status === 'pending' || app.status === 'accepted';
+                return (
+                  <div key={app.id} className="p-5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <div className="text-xs text-slate-500 flex items-center gap-2">
+                          <span>{app.employerName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={`font-semibold ${
+                              app.status === 'accepted'
+                                ? 'text-emerald-700'
+                                : app.status === 'declined'
+                                  ? 'text-slate-500'
+                                  : app.status === 'withdrawn'
+                                    ? 'text-red-700'
+                                    : 'text-amber-700'
+                            }`}
+                          >
+                            {app.status === 'accepted'
+                              ? t.acceptedBadge
+                              : app.status === 'declined'
+                                ? t.declinedBadge
+                                : app.status === 'withdrawn'
+                                  ? t.withdrawnBadge
+                                  : t.appliedBadge}
+                          </span>
+                        </div>
+                        <h3 className="text-base font-bold text-slate-900 mt-0.5">
+                          {app.jobTitle}
+                        </h3>
+                        {app.workerNote && (
+                          <p className="text-xs text-slate-600 mt-1">{app.workerNote}</p>
+                        )}
+                        {app.status === 'withdrawn' && (
+                          <p className="text-xs text-red-700 mt-1">
+                            {t.cancelledByWorkerLabel}
+                            {app.cancelReason ? `: ${app.cancelReason}` : ''}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onOpenChatForApplication(app)}
+                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap shrink-0"
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                          <span>{t.chatNow}</span>
+                        </button>
+
+                        {canWithdraw && (
+                          <button
+                            type="button"
+                            disabled={busyId === app.id}
+                            onClick={() => {
+                              setConfirmWithdrawAppId(app.id);
+                              setWithdrawReason('');
+                            }}
+                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap shrink-0"
+                          >
+                            <Undo2 className="w-4 h-4 shrink-0" />
+                            <span>{t.withdrawBtn}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <h3 className="text-base font-bold text-slate-900 mt-0.5">{app.jobTitle}</h3>
-                    {app.workerNote && (
-                      <p className="text-xs text-slate-600 mt-1">{app.workerNote}</p>
+
+                    {confirmWithdrawAppId === app.id && (
+                      <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl space-y-2.5">
+                        <p className="text-xs font-bold text-red-900">
+                          {t.confirmWithdrawTitle}
+                        </p>
+                        <label className="block">
+                          <span className="text-[11px] font-medium text-red-900">
+                            {t.cancelReasonField}
+                          </span>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.CANCEL_REASON_MAX}
+                            value={withdrawReason}
+                            onChange={(e) => setWithdrawReason(e.target.value)}
+                            placeholder={t.cancelReasonPlaceholder}
+                            className="mt-1 w-full px-3 py-2 text-xs bg-white border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                          />
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === app.id}
+                            onClick={() => handleConfirmWithdrawApplication(app.id)}
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg"
+                          >
+                            <Undo2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.confirmWithdrawBtn}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === app.id}
+                            onClick={() => {
+                              setConfirmWithdrawAppId(null);
+                              setWithdrawReason('');
+                            }}
+                            className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg"
+                          >
+                            {t.keepApplicationBtn}
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenChatForApplication(app)}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap shrink-0"
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    <span>{t.chatNow}</span>
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

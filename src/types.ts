@@ -23,9 +23,11 @@ export type ScheduleType =
   | 'specific_date'
   | 'date_range';
 
-export type JobStatus = 'open' | 'filled' | 'closed';
+export type JobStatus = 'open' | 'filled' | 'closed' | 'cancelled';
 
-export type ApplicationStatus = 'pending' | 'accepted' | 'declined';
+export type ApplicationStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';
+
+export type CancelledBy = 'worker' | 'employer';
 
 export const BLUEPRINT_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
@@ -58,6 +60,7 @@ export const BLUEPRINT_LIMITS = {
   APPLICATION_NOTE_MAX: 400,
   CHAT_LAST_MSG_MAX: 300,
   CHAT_MSG_MAX: 600,
+  CANCEL_REASON_MAX: 200,
 } as const;
 
 export interface UserPublicProfile {
@@ -136,6 +139,9 @@ export interface JobPosting {
   showPhone: boolean;
   contactPhone: string;
   status: JobStatus;
+  cancelReason?: string;
+  cancelledBy?: CancelledBy;
+  cancelledAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -151,6 +157,9 @@ export interface JobApplication {
   workerPhone: string;
   workerNote: string;
   status: ApplicationStatus;
+  cancelReason?: string;
+  cancelledBy?: CancelledBy;
+  cancelledAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

@@ -60,11 +60,13 @@ export function LocationPickerMap({
   const markerRef = useRef<L.Marker | null>(null);
   const gpsMarkerRef = useRef<L.Marker | null>(null);
   const gpsCircleRef = useRef<L.Circle | null>(null);
+  const lastCenteredCoordRef = useRef<string | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    const el = containerRef.current;
+    if (!el || mapRef.current) return;
 
     const initialCenter: [number, number] =
       lat !== null && lng !== null
@@ -72,9 +74,9 @@ export function LocationPickerMap({
         : userGpsCoords
           ? [userGpsCoords.lat, userGpsCoords.lng]
           : DEFAULT_CENTER;
-    const initialZoom = lat !== null && lng !== null ? 16 : userGpsCoords ? 14 : 5;
+    const initialZoom = lat !== null && lng !== null ? 15 : userGpsCoords ? 14 : 5;
 
-    const map = L.map(containerRef.current, {
+    const map = L.map(el, {
       center: initialCenter,
       zoom: initialZoom,
       zoomControl: true,
@@ -94,7 +96,21 @@ export function LocationPickerMap({
 
     mapRef.current = map;
 
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 160);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      observer.observe(el);
+    }
+
     return () => {
+      window.clearTimeout(resizeTimer);
+      observer?.disconnect();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -104,12 +120,13 @@ export function LocationPickerMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync draggable work location marker + Google Maps-like popup
+  // Sync draggable work location marker + popup (fly only when coordinates actually change)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
     if (lat === null || lng === null) {
+      lastCenteredCoordRef.current = null;
       if (markerRef.current) {
         markerRef.current.remove();
         markerRef.current = null;
@@ -118,6 +135,7 @@ export function LocationPickerMap({
     }
 
     const pos: [number, number] = [lat, lng];
+    const coordKey = `${lat.toFixed(5)}_${lng.toFixed(5)}`;
     const popupHtml = `<div style="min-width:160px;font-family:sans-serif;">
       <div style="font-weight:700;font-size:12px;color:#0f172a;margin-bottom:2px;">${escapeHtml(
         locationLabel || 'Selected Work Location'
@@ -151,8 +169,12 @@ export function LocationPickerMap({
       markerRef.current.setPopupContent(popupHtml);
     }
 
-    const targetZoom = Math.max(map.getZoom(), 16);
-    map.flyTo(pos, targetZoom, { duration: 0.55 });
+    if (lastCenteredCoordRef.current !== coordKey) {
+      lastCenteredCoordRef.current = coordKey;
+      map.invalidateSize();
+      const targetZoom = Math.max(map.getZoom(), 15);
+      map.setView(pos, targetZoom, { animate: true });
+    }
   }, [lat, lng, locationLabel, pincode]);
 
   // Sync blue live GPS dot & accuracy circle when available
@@ -194,10 +216,14 @@ export function LocationPickerMap({
     } else {
       gpsCircleRef.current.setLatLng(gpsPos);
     }
-  }, [userGpsCoords]);
+
+    if (lat === null || lng === null) {
+      map.setView(gpsPos, 14, { animate: true });
+    }
+  }, [userGpsCoords, lat, lng]);
 
   return (
-    <div className="relative w-full h-64 sm:h-72 rounded-xl overflow-hidden border border-slate-300 z-0">
+    <div className="relative w-full h-64 sm:h-72 rounded-xl overflow-hidden border border-slate-300 z-0 bg-slate-100">
       <div ref={containerRef} className="w-full h-full" />
       {onRecenterGps && (
         <button

@@ -185,12 +185,14 @@ async function postOptionalAuth<T>(endpoint: string, payload: unknown): Promise<
 export async function autocompletePlacesClient(
   query: string,
   cityHint?: string,
-  limit = 10
+  limit = 10,
+  pincodeHint?: string
 ): Promise<{ suggestions: PlaceSuggestion[] }> {
   return postOptionalAuth<{ suggestions: PlaceSuggestion[] }>('/api/places-autocomplete', {
     query,
     cityHint,
     limit,
+    pincodeHint,
   });
 }
 
@@ -203,10 +205,28 @@ export async function lookupPincodeClient(
 }
 
 export async function geocodeAddressClient(
-  query: string
-): Promise<{ lat: number; lng: number; label: string }> {
-  return postOptionalAuth<{ lat: number; lng: number; label: string }>('/api/geocode', {
+  query: string,
+  cityHint?: string,
+  pincodeHint?: string
+): Promise<{
+  lat: number;
+  lng: number;
+  label: string;
+  city?: string;
+  area?: string;
+  pincode?: string;
+}> {
+  return postOptionalAuth<{
+    lat: number;
+    lng: number;
+    label: string;
+    city?: string;
+    area?: string;
+    pincode?: string;
+  }>('/api/geocode', {
     query,
+    cityHint,
+    pincodeHint,
   });
 }
 

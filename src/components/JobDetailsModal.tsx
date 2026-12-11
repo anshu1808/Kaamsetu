@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import {
   Bookmark,
   Calendar,
@@ -10,14 +10,15 @@ import {
   Navigation,
   Phone,
   ShieldCheck,
+  Undo2,
   Users,
   Volume2,
   X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
-import { JobApplication, JobContactInfo, JobPosting, LanguageCode } from '../types';
-import { buildGoogleCalendarUrl, formatDateRangeLabel, formatWage } from '../utils/dates';
+import { BLUEPRINT_LIMITS, JobApplication, JobContactInfo, JobPosting, LanguageCode } from '../types';
+import { buildGoogleCalendarUrl, formatDateRangeLabel, formatWage, sanitizeText } from '../utils/dates';
 import { formatDistanceKm } from '../utils/geo';
 import { speakTextAloud, stopSpeechPlayback } from '../utils/speechPlayer';
 import { GatedJobAction } from './JobCard';
@@ -60,6 +61,9 @@ export function JobDetailsModal({
   const [phone, setPhone] = useState<string | null>(null);
   const [loadingPhone, setLoadingPhone] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [withdrawing, setWithdrawing] = useState(false);
 
   useEffect(() => {
     if (!job) return;
@@ -96,6 +100,8 @@ export function JobDetailsModal({
 
   useEffect(() => {
     setPhone(null);
+    setConfirmWithdraw(false);
+    setWithdrawReason('');
     if (job && currentUid && job.showPhone) {
       if (job.contactPhone) {
         setPhone(job.contactPhone);
@@ -111,6 +117,36 @@ export function JobDetailsModal({
   const isOwner = !!currentUid && job.employerId === currentUid;
   const isSampleJob = job.id.startsWith('sample_');
   const hasCoords = typeof job.lat === 'number' && typeof job.lng === 'number';
+  const canWithdraw =
+    !isOwner &&
+    !isSampleJob &&
+    !!application &&
+    (application.status === 'pending' || application.status === 'accepted');
+
+  const handleWithdraw = async () => {
+    if (!application) return;
+    setWithdrawing(true);
+    const path = `applications/${application.id}`;
+    const cleanReason = sanitizeText(withdrawReason, BLUEPRINT_LIMITS.CANCEL_REASON_MAX);
+    try {
+      const payload: Record<string, unknown> = {
+        status: 'withdrawn',
+        cancelledBy: 'worker',
+        cancelledAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanReason) {
+        payload.cancelReason = cleanReason;
+      }
+      await updateDoc(doc(db, 'applications', application.id), payload);
+      setConfirmWithdraw(false);
+      setWithdrawReason('');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    } finally {
+      setWithdrawing(false);
+    }
+  };
 
   return (
     <div
@@ -201,6 +237,81 @@ export function JobDetailsModal({
         <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
           {job.description}
         </div>
+
+        {job.status === 'cancelled' && (
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-0.5">
+            <div className="font-semibold">
+              {t.statusCancelled} · {t.cancelledByEmployerLabel}
+            </div>
+            {job.cancelReason && <p className="text-red-800">{job.cancelReason}</p>}
+          </div>
+        )}
+
+        {application && (
+          <div
+            className={`p-3 rounded-xl border text-xs space-y-1 ${
+              application.status === 'withdrawn'
+                ? 'bg-red-50 border-red-200 text-red-900'
+                : application.status === 'accepted'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="font-semibold">
+              {application.status === 'accepted'
+                ? t.acceptedBadge
+                : application.status === 'declined'
+                  ? t.declinedBadge
+                  : application.status === 'withdrawn'
+                    ? t.withdrawnBadge
+                    : t.appliedBadge}
+            </div>
+            {application.status === 'withdrawn' && application.cancelReason && (
+              <p>{application.cancelReason}</p>
+            )}
+          </div>
+        )}
+
+        {confirmWithdraw && canWithdraw && (
+          <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl space-y-2.5">
+            <p className="text-xs font-bold text-red-900">{t.confirmWithdrawTitle}</p>
+            <label className="block">
+              <span className="text-[11px] font-medium text-red-900">
+                {t.cancelReasonField}
+              </span>
+              <input
+                type="text"
+                maxLength={BLUEPRINT_LIMITS.CANCEL_REASON_MAX}
+                value={withdrawReason}
+                onChange={(e) => setWithdrawReason(e.target.value)}
+                placeholder={t.cancelReasonPlaceholder}
+                className="mt-1 w-full px-3 py-2 text-xs bg-white border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={withdrawing}
+                onClick={handleWithdraw}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg"
+              >
+                <Undo2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.confirmWithdrawBtn}</span>
+              </button>
+              <button
+                type="button"
+                disabled={withdrawing}
+                onClick={() => {
+                  setConfirmWithdraw(false);
+                  setWithdrawReason('');
+                }}
+                className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg"
+              >
+                {t.keepApplicationBtn}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
           {job.showPhone ? (
@@ -359,6 +470,16 @@ export function JobDetailsModal({
                   className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl"
                 >
                   {t.applyNow}
+                </button>
+              )}
+              {canWithdraw && !confirmWithdraw && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmWithdraw(true)}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl"
+                >
+                  <Undo2 className="w-4 h-4 shrink-0" />
+                  <span>{t.withdrawBtn}</span>
                 </button>
               )}
               <button

@@ -193,7 +193,19 @@
         },
         "status": {
           "type": "string",
-          "enum": ["open", "filled", "closed"]
+          "enum": ["open", "filled", "closed", "cancelled"]
+        },
+        "cancelReason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "cancelledBy": {
+          "type": "string",
+          "enum": ["worker", "employer"]
+        },
+        "cancelledAt": {
+          "type": "string",
+          "format": "date-time"
         },
         "createdAt": {
           "type": "string",
@@ -315,7 +327,19 @@
         },
         "status": {
           "type": "string",
-          "enum": ["pending", "accepted", "declined"]
+          "enum": ["pending", "accepted", "declined", "withdrawn"]
+        },
+        "cancelReason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "cancelledBy": {
+          "type": "string",
+          "enum": ["worker", "employer"]
+        },
+        "cancelledAt": {
+          "type": "string",
+          "format": "date-time"
         },
         "createdAt": {
           "type": "string",

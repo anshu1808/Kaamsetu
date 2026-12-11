@@ -90,7 +90,8 @@ service cloud.firestore {
           'category', 'subCategory', 'wageAmount', 'wageType', 'scheduleType', 'workDate',
           'endDate', 'numberOfDays', 'shiftHours', 'city', 'area', 'pincode',
           'lat', 'lng', 'geohash', 'locationLabel', 'workersNeeded', 'showPhone',
-          'contactPhone', 'status', 'createdAt', 'updatedAt'
+          'contactPhone', 'status', 'cancelReason', 'cancelledBy', 'cancelledAt',
+          'createdAt', 'updatedAt'
         ])
         && (!hasAnyJobLocationField(data) || (hasAllJobLocationFields(data) && isValidJobLocation(data)))
         && data.employerId is string && isValidId(data.employerId)
@@ -113,7 +114,10 @@ service cloud.firestore {
         && data.workersNeeded is int && data.workersNeeded >= 1 && data.workersNeeded <= 50
         && data.showPhone is bool
         && data.contactPhone is string && data.contactPhone.size() <= 20
-        && data.status in ['open', 'filled', 'closed']
+        && data.status in ['open', 'filled', 'closed', 'cancelled']
+        && (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 200))
+        && (!('cancelledBy' in data) || data.cancelledBy in ['worker', 'employer'])
+        && (!('cancelledAt' in data) || data.cancelledAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -152,7 +156,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'jobId', 'jobTitle', 'employerId', 'employerName',
           'workerId', 'workerName', 'workerPhone', 'workerNote',
-          'status', 'createdAt', 'updatedAt'
+          'status', 'cancelReason', 'cancelledBy', 'cancelledAt',
+          'createdAt', 'updatedAt'
         ])
         && data.jobId is string && isValidId(data.jobId)
         && data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 100
@@ -162,7 +167,10 @@ service cloud.firestore {
         && data.workerName is string && data.workerName.size() >= 1 && data.workerName.size() <= 80
         && data.workerPhone is string && data.workerPhone.size() <= 20
         && data.workerNote is string && data.workerNote.size() <= 400
-        && data.status in ['pending', 'accepted', 'declined']
+        && data.status in ['pending', 'accepted', 'declined', 'withdrawn']
+        && (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 200))
+        && (!('cancelledBy' in data) || data.cancelledBy in ['worker', 'employer'])
+        && (!('cancelledAt' in data) || data.cancelledAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -323,6 +331,9 @@ service cloud.firestore {
         && incoming().employerId == request.auth.uid
         && incoming().contactPhone == ''
         && incoming().status == 'open'
+        && !('cancelReason' in incoming())
+        && !('cancelledBy' in incoming())
+        && !('cancelledAt' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
@@ -351,7 +362,7 @@ service cloud.firestore {
         && incoming().employerId == existing().employerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && existing().status != 'closed'
+        && existing().status in ['open', 'filled']
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'employerName', 'shopName', 'title', 'description', 'category', 'subCategory',
@@ -363,6 +374,13 @@ service cloud.firestore {
           (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             && incoming().status in ['open', 'filled', 'closed']
+          )
+          ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'cancelReason', 'cancelledBy', 'cancelledAt'])
+            && incoming().status == 'cancelled'
+            && (!('cancelledBy' in incoming()) || incoming().cancelledBy == 'employer')
+            && (!('cancelledAt' in incoming()) || incoming().cancelledAt == request.time)
           )
         );
 
@@ -461,6 +479,9 @@ service cloud.firestore {
         && incoming().workerId == request.auth.uid
         && incoming().workerId != incoming().employerId
         && incoming().status == 'pending'
+        && !('cancelReason' in incoming())
+        && !('cancelledBy' in incoming())
+        && !('cancelledAt' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/jobs/$(incoming().jobId))
@@ -475,18 +496,28 @@ service cloud.firestore {
         && incoming().workerId == existing().workerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && existing().status == 'pending'
         && (
           (
             existing().employerId == request.auth.uid
+            && existing().status == 'pending'
             && incoming().status in ['accepted', 'declined']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
           ||
           (
             existing().workerId == request.auth.uid
+            && existing().status == 'pending'
             && incoming().status == 'pending'
             && incoming().diff(existing()).affectedKeys().hasOnly(['workerPhone', 'workerNote', 'updatedAt'])
+          )
+          ||
+          (
+            existing().workerId == request.auth.uid
+            && existing().status in ['pending', 'accepted']
+            && incoming().status == 'withdrawn'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'cancelReason', 'cancelledBy', 'cancelledAt'])
+            && (!('cancelledBy' in incoming()) || incoming().cancelledBy == 'worker')
+            && (!('cancelledAt' in incoming()) || incoming().cancelledAt == request.time)
           )
         );
 

@@ -74,7 +74,7 @@ import { ApplyModal } from './components/ApplyModal';
 import { ActivityView } from './components/ActivityView';
 import { ChatView } from './components/ChatView';
 import { HelperChatDrawer } from './components/HelperChatDrawer';
-import { INDIA_CITY_DIRECTORY } from './data/indiaLocations';
+import { INDIA_CITY_DIRECTORY, KNOWN_INDIA_PLACES } from './data/indiaLocations';
 import { buildSampleTestJobs } from './data/sampleJobs';
 import {
   autocompletePlacesClient,
@@ -300,7 +300,7 @@ export default function App() {
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const res = await autocompletePlacesClient(q, '', 10);
+        const res = await autocompletePlacesClient(q, profile?.city || '', 10);
         if (!cancelled) setManualAreaSuggestions(res.suggestions || []);
       } catch {
         if (!cancelled) setManualAreaSuggestions([]);
@@ -310,7 +310,87 @@ export default function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [manualAreaInput]);
+  }, [manualAreaInput, profile?.city]);
+
+  // Auto-enable live GPS if permission was already granted by this browser
+  useEffect(() => {
+    if (!authReady || typeof navigator === 'undefined') return;
+    if ('permissions' in navigator && typeof navigator.permissions?.query === 'function') {
+      navigator.permissions
+        .query({ name: 'geolocation' as PermissionName })
+        .then((status) => {
+          if (status.state === 'granted') {
+            setGpsWatching(true);
+            setNearbyActive(true);
+          }
+        })
+        .catch(() => {
+          // Ignore unsupported permissions query
+        });
+    }
+  }, [authReady]);
+
+  // Auto-anchor signed-in worker's Work Board to their saved city/area so other cities are hidden
+  const lastAnchoredProfileLocRef = useRef<string>('');
+  useEffect(() => {
+    if (!isWorkerMode || !profile?.city) return;
+    const locKey = `${profile.area || ''}|${profile.city}`.trim().toLowerCase();
+    if (!locKey || lastAnchoredProfileLocRef.current === locKey) return;
+    lastAnchoredProfileLocRef.current = locKey;
+
+    if (gpsWatching) return;
+
+    const cityNorm = profile.city.trim().toLowerCase();
+    const areaNorm = (profile.area || '').trim().toLowerCase();
+
+    const exactLocal = KNOWN_INDIA_PLACES.find(
+      (p) =>
+        p.city.toLowerCase().includes(cityNorm) &&
+        areaNorm &&
+        (p.area.toLowerCase().includes(areaNorm) ||
+          p.primaryName.toLowerCase().includes(areaNorm) ||
+          (p.aliases || []).some((a) => a.toLowerCase().includes(areaNorm)))
+    );
+    const cityFallback =
+      exactLocal ||
+      KNOWN_INDIA_PLACES.find((p) => p.city.toLowerCase().includes(cityNorm)) ||
+      INDIA_CITY_DIRECTORY.find((c) => c.city.toLowerCase().includes(cityNorm));
+
+    if (cityFallback) {
+      const nextCenter = { lat: cityFallback.lat, lng: cityFallback.lng };
+      const label =
+        'fullLabel' in cityFallback
+          ? cityFallback.fullLabel
+          : `${cityFallback.city}, ${cityFallback.state}`;
+      setWorkerCoords(nextCenter);
+      queryCenterRef.current = nextCenter;
+      setQueryCenter(nextCenter);
+      setManualAreaLabel(label);
+      setNearbyActive(true);
+    }
+
+    if (!exactLocal) {
+      let cancelled = false;
+      const queryStr = [profile.area, profile.city].filter(Boolean).join(', ');
+      autocompletePlacesClient(queryStr, profile.city, 1)
+        .then((res) => {
+          if (cancelled || !res.suggestions?.[0]) return;
+          const top = res.suggestions[0];
+          const nextCenter = { lat: top.lat, lng: top.lng };
+          setWorkerCoords(nextCenter);
+          queryCenterRef.current = nextCenter;
+          setQueryCenter(nextCenter);
+          setManualAreaLabel(top.fullLabel);
+          setNearbyActive(true);
+        })
+        .catch(() => {
+          // keep synchronous directory fallback
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [isWorkerMode, profile?.city, profile?.area, gpsWatching]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -642,11 +722,24 @@ export default function App() {
   const filteredJobs = useMemo<JobWithDistance[]>(() => {
     const q = searchQuery.trim().toLowerCase();
     const useNearbyFilter = nearbyActive && !!workerCoords;
-    const pool = useSamplePreview
-      ? sampleJobs
-      : useNearbyFilter && !indexWarningUrl
-      ? nearbyJobs
-      : openJobs;
+
+    // In worker mode without resolved coords yet (and not using sample data), do not show distant cities
+    if (isWorkerMode && !workerCoords && !useSamplePreview) {
+      return [];
+    }
+
+    let pool: JobPosting[];
+    if (useSamplePreview) {
+      pool = sampleJobs;
+    } else if (useNearbyFilter) {
+      // Merge geohash query results + live openJobs stream, then strictly enforce radiusKm
+      const deduped = new Map<string, JobPosting>();
+      for (const j of nearbyJobs) deduped.set(j.id, j);
+      for (const j of openJobs) deduped.set(j.id, j);
+      pool = Array.from(deduped.values());
+    } else {
+      pool = openJobs;
+    }
 
     const results: JobWithDistance[] = [];
     for (const job of pool) {
@@ -655,7 +748,7 @@ export default function App() {
       if (selectedWageTypes.length > 0 && !selectedWageTypes.includes(job.wageType)) continue;
       if (categoryFilter !== 'all' && job.category !== categoryFilter) continue;
       if (q) {
-        const hay = `${job.title} ${job.description} ${job.shopName} ${job.city} ${job.area} ${job.locationLabel || ''}`.toLowerCase();
+        const hay = `${job.title} ${job.description} ${job.shopName} ${job.city} ${job.area} ${job.locationLabel || ''} ${job.pincode || ''}`.toLowerCase();
         if (!hay.includes(q)) continue;
       }
 
@@ -670,7 +763,7 @@ export default function App() {
         );
       }
 
-      if (useNearbyFilter) {
+      if (useNearbyFilter || isWorkerMode) {
         if (!hasCoords || distanceKm === null || distanceKm > radiusKm) {
           continue;
         }
@@ -698,7 +791,7 @@ export default function App() {
     nearbyJobs,
     nearbyActive,
     workerCoords,
-    indexWarningUrl,
+    isWorkerMode,
     radiusKm,
     searchQuery,
     scheduleFilter,
@@ -1231,11 +1324,11 @@ export default function App() {
                             className="w-28 sm:w-36 accent-teal-700 cursor-pointer"
                           />
                           <span className="text-xs font-semibold text-slate-800 font-mono-num whitespace-nowrap">
-                            {nearbyActive
+                            {nearbyActive || isWorkerMode
                               ? t.withinRadiusLabel.replace('{km}', String(radiusKm))
                               : t.allDistancesOption}
                           </span>
-                          {nearbyActive && (
+                          {nearbyActive && !isWorkerMode && (
                             <button
                               type="button"
                               onClick={handleShowAll}
@@ -1277,9 +1370,14 @@ export default function App() {
                       </div>
                     </div>
 
-                    {manualAreaLabel && nearbyActive && (
-                      <p className="text-xs text-slate-600">
-                        <span className="font-semibold text-slate-800">{manualAreaLabel}</span>
+                    {workerCoords && nearbyActive && (
+                      <p className="text-xs text-teal-800 font-medium flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                        <span>
+                          {t.locationStrictNote
+                            .replace('{km}', String(radiusKm))
+                            .replace('{area}', manualAreaLabel || profile?.city || t.nearMeTitle)}
+                        </span>
                       </p>
                     )}
 
@@ -1576,12 +1674,21 @@ export default function App() {
                           )}
                           <button
                             type="button"
-                            onClick={handleShowAll}
+                            onClick={() => setShowManualArea(true)}
                             className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl"
                           >
-                            <span>{t.showAllJobsBtn}</span>
+                            <span>{t.changeAreaBtn}</span>
                           </button>
-                          {!useSamplePreview && openJobs.length === 0 && (
+                          {!isWorkerMode && (
+                            <button
+                              type="button"
+                              onClick={handleShowAll}
+                              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                            >
+                              <span>{t.showAllJobsBtn}</span>
+                            </button>
+                          )}
+                          {!useSamplePreview && (
                             <button
                               type="button"
                               onClick={() => setUseSamplePreview(true)}
@@ -1596,9 +1703,21 @@ export default function App() {
                     ) : (
                       <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center max-w-xl mx-auto">
                         <Briefcase className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-                        <h2 className="text-lg font-bold text-slate-900">{t.noJobsFound}</h2>
+                        <h2 className="text-lg font-bold text-slate-900">
+                          {isWorkerMode && !workerCoords ? t.setLocationToSeeWorkTitle : t.noJobsFound}
+                        </h2>
                         <p className="text-sm text-slate-600 mt-1">{t.noJobsSub}</p>
                         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                          {isWorkerMode && (
+                            <button
+                              type="button"
+                              onClick={() => setShowManualArea(true)}
+                              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl"
+                            >
+                              <MapPin className="w-4 h-4" />
+                              <span>{t.setAreaBtn}</span>
+                            </button>
+                          )}
                           {!isWorkerMode && (
                             <button
                               type="button"
@@ -1626,6 +1745,7 @@ export default function App() {
                     <JobsMapView
                       jobs={filteredJobs}
                       workerCoords={workerCoords}
+                      radiusKm={nearbyActive && workerCoords ? radiusKm : undefined}
                       currentUid={user?.uid || null}
                       language={language}
                       autoTranslate={autoTranslate}

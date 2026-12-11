@@ -279,6 +279,24 @@ export interface TranslationDict {
   workTypeFilterLabel: string;
   whenFilterLabel: string;
   selectLocalityFromPin: string;
+  pinAreaOnMapBtn: string;
+  locationStrictNote: string;
+  setLocationToSeeWorkTitle: string;
+  changeAreaBtn: string;
+  withdrawBtn: string;
+  withdrawnBadge: string;
+  cancelJobBtn: string;
+  statusCancelled: string;
+  cancelReasonField: string;
+  cancelReasonPlaceholder: string;
+  confirmWithdrawTitle: string;
+  confirmWithdrawBtn: string;
+  keepApplicationBtn: string;
+  confirmCancelJobTitle: string;
+  confirmCancelJobBtn: string;
+  keepJobBtn: string;
+  cancelledByWorkerLabel: string;
+  cancelledByEmployerLabel: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -561,6 +579,24 @@ const en: TranslationDict = {
   workTypeFilterLabel: 'Work Type',
   whenFilterLabel: 'Work Date',
   selectLocalityFromPin: 'Select locality for PIN {pin}',
+  pinAreaOnMapBtn: 'Pin Area on Map',
+  locationStrictNote: 'Showing only work within {km} km of {area}',
+  setLocationToSeeWorkTitle: 'Set your area or live GPS to see local work near you',
+  changeAreaBtn: 'Change Area / City',
+  withdrawBtn: 'Withdraw Application',
+  withdrawnBadge: 'Withdrawn',
+  cancelJobBtn: 'Cancel Job',
+  statusCancelled: 'Cancelled',
+  cancelReasonField: 'Reason (optional)',
+  cancelReasonPlaceholder: 'e.g. Work plan changed or already got work elsewhere',
+  confirmWithdrawTitle: 'Withdraw this application?',
+  confirmWithdrawBtn: 'Confirm Withdraw',
+  keepApplicationBtn: 'Keep Application',
+  confirmCancelJobTitle: 'Cancel this job post?',
+  confirmCancelJobBtn: 'Confirm Cancel',
+  keepJobBtn: 'Keep Job',
+  cancelledByWorkerLabel: 'Withdrawn by worker',
+  cancelledByEmployerLabel: 'Cancelled by employer',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -863,6 +899,24 @@ const hi: TranslationDict = {
   workTypeFilterLabel: 'काम का प्रकार',
   whenFilterLabel: 'काम की तारीख',
   selectLocalityFromPin: 'PIN {pin} का इलाका चुनें',
+  pinAreaOnMapBtn: 'इलाका नक्शे पर लगाएं',
+  locationStrictNote: '{area} के {km} किमी के अंदर के काम दिख रहे हैं',
+  setLocationToSeeWorkTitle: 'अपने पास का काम देखने के लिए अपना शहर, इलाका या GPS चुनें',
+  changeAreaBtn: 'इलाका / शहर बदलें',
+  withdrawBtn: 'आवेदन वापस लें',
+  withdrawnBadge: 'वापस लिया गया',
+  cancelJobBtn: 'काम रद्द करें',
+  statusCancelled: 'रद्द किया गया',
+  cancelReasonField: 'कारण (वैकल्पिक)',
+  cancelReasonPlaceholder: 'जैसे: काम का समय बदल गया या दूसरी जगह काम मिल गया',
+  confirmWithdrawTitle: 'क्या आप यह आवेदन वापस लेना चाहते हैं?',
+  confirmWithdrawBtn: 'हाँ, वापस लें',
+  keepApplicationBtn: 'आवेदन रहने दें',
+  confirmCancelJobTitle: 'क्या आप यह काम रद्द करना चाहते हैं?',
+  confirmCancelJobBtn: 'हाँ, काम रद्द करें',
+  keepJobBtn: 'काम चालू रखें',
+  cancelledByWorkerLabel: 'मज़दूर ने वापस लिया',
+  cancelledByEmployerLabel: 'दुकानदार ने रद्द किया',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -1064,6 +1118,24 @@ const mr: TranslationDict = {
   workTypeFilterLabel: 'कामाचा प्रकार',
   whenFilterLabel: 'कामाची तारीख',
   selectLocalityFromPin: 'PIN {pin} मधील परिसर निवडा',
+  pinAreaOnMapBtn: 'नकाशावर ठिकाण लावा',
+  locationStrictNote: '{area} पासून {km} किमी मधीलच कामे दिसत आहेत',
+  setLocationToSeeWorkTitle: 'जवळचे काम पाहण्यासाठी तुमचा भाग, शहर किंवा GPS निवडा',
+  changeAreaBtn: 'परिसर / शहर बदला',
+  withdrawBtn: 'अर्ज मागे घ्या',
+  withdrawnBadge: 'मागे घेतलेला',
+  cancelJobBtn: 'काम रद्द करा',
+  statusCancelled: 'रद्द केले',
+  cancelReasonField: 'कारण (ऐच्छिक)',
+  cancelReasonPlaceholder: 'उदा. कामाचे नियोजन बदलले किंवा दुसरीकडे काम मिळाले',
+  confirmWithdrawTitle: 'हा अर्ज मागे घ्यायचा का?',
+  confirmWithdrawBtn: 'होय, मागे घ्या',
+  keepApplicationBtn: 'अर्ज राहू द्या',
+  confirmCancelJobTitle: 'हे काम रद्द करायचे का?',
+  confirmCancelJobBtn: 'होय, काम रद्द करा',
+  keepJobBtn: 'काम चालू ठेवा',
+  cancelledByWorkerLabel: 'कामगाराने मागे घेतले',
+  cancelledByEmployerLabel: 'दुकानदाराने रद्द केले',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -1265,6 +1337,24 @@ const bn: TranslationDict = {
   workTypeFilterLabel: 'কাজের ধরন',
   whenFilterLabel: 'কাজের তারিখ',
   selectLocalityFromPin: 'PIN {pin}-এর এলাকা বাছুন',
+  pinAreaOnMapBtn: 'মানচিত্রে এলাকা সেট করুন',
+  locationStrictNote: '{area}-এর {km} কিমির মধ্যে কাজগুলো দেখানো হচ্ছে',
+  setLocationToSeeWorkTitle: 'কাছের কাজ দেখতে আপনার এলাকা, শহর বা GPS সেট করুন',
+  changeAreaBtn: 'এলাকা / শহর বদলান',
+  withdrawBtn: 'আবেদন তুলে নিন',
+  withdrawnBadge: 'তুলে নেওয়া হয়েছে',
+  cancelJobBtn: 'কাজ বাতিল করুন',
+  statusCancelled: 'বাতিল হয়েছে',
+  cancelReasonField: 'কারণ (ঐচ্ছিক)',
+  cancelReasonPlaceholder: 'যেমন: কাজের সময় বদলেছে বা অন্য জায়গায় কাজ পেয়েছি',
+  confirmWithdrawTitle: 'এই আবেদনটি তুলে নিতে চান?',
+  confirmWithdrawBtn: 'হ্যাঁ, তুলে নিন',
+  keepApplicationBtn: 'আবেদন রাখুন',
+  confirmCancelJobTitle: 'এই কাজটি বাতিল করতে চান?',
+  confirmCancelJobBtn: 'হ্যাঁ, বাতিল করুন',
+  keepJobBtn: 'কাজ চালু রাখুন',
+  cancelledByWorkerLabel: 'কর্মী তুলে নিয়েছেন',
+  cancelledByEmployerLabel: 'দোকানদার বাতিল করেছেন',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -1466,6 +1556,24 @@ const ta: TranslationDict = {
   workTypeFilterLabel: 'வேலை வகை',
   whenFilterLabel: 'வேலை தேதி',
   selectLocalityFromPin: 'PIN {pin} பகுதியைத் தேர்ந்தெடுக்கவும்',
+  pinAreaOnMapBtn: 'வரைபடத்தில் பகுதியை அமை',
+  locationStrictNote: '{area} பகுதியிலிருந்து {km} கி.மீக்குள் உள்ள வேலைகள் மட்டும்',
+  setLocationToSeeWorkTitle: 'அருகிலுள்ள வேலைகளைப் பார்க்க உங்கள் பகுதி, நகரம் அல்லது GPS அமைக்கவும்',
+  changeAreaBtn: 'பகுதி / நகரத்தை மாற்று',
+  withdrawBtn: 'விண்ணப்பத்தைத் திரும்பப் பெறு',
+  withdrawnBadge: 'திரும்பப் பெறப்பட்டது',
+  cancelJobBtn: 'வேலையை ரத்து செய்',
+  statusCancelled: 'ரத்து செய்யப்பட்டது',
+  cancelReasonField: 'காரணம் (விருப்பம்)',
+  cancelReasonPlaceholder: 'எ.கா: திட்டம் மாறியது அல்லது வேறு வேலை கிடைத்தது',
+  confirmWithdrawTitle: 'இந்த விண்ணப்பத்தைத் திரும்பப் பெறவா?',
+  confirmWithdrawBtn: 'ஆம், திரும்பப் பெறு',
+  keepApplicationBtn: 'விண்ணப்பத்தை வைத்திரு',
+  confirmCancelJobTitle: 'இந்த வேலையை ரத்து செய்யவா?',
+  confirmCancelJobBtn: 'ஆம், ரத்து செய்',
+  keepJobBtn: 'வேலையைத் தொடரவும்',
+  cancelledByWorkerLabel: 'தொழிலாளர் திரும்பப் பெற்றார்',
+  cancelledByEmployerLabel: 'கடைக்காரர் ரத்து செய்தார்',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',

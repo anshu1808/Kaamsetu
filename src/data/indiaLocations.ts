@@ -73,10 +73,16 @@ export const INDIA_CITY_DIRECTORY: CityLocationPreset[] = [
     lng: 85.5194,
     localities: [
       { name: 'Gola Road, Bazar Tand', pincode: '829122', lat: 23.6285, lng: 85.5186 },
+      { name: 'Goriyari Bagh, Ramgarh Cantt', pincode: '829122', lat: 23.6266, lng: 85.5142 },
+      { name: 'Miloni Club (Milanee Club), Main Road', pincode: '829122', lat: 23.6336, lng: 85.5162 },
       { name: 'Main Road, Ramgarh Cantt', pincode: '829122', lat: 23.6331, lng: 85.5142 },
       { name: 'Subhash Chowk, Ramgarh Cantt', pincode: '829122', lat: 23.6345, lng: 85.5171 },
       { name: 'Thana Chowk, Ramgarh Cantt', pincode: '829122', lat: 23.6368, lng: 85.5122 },
+      { name: 'Chatti Bazar, Ramgarh Cantt', pincode: '829122', lat: 23.6355, lng: 85.5138 },
+      { name: 'Bijulia, Ramgarh Cantt', pincode: '829122', lat: 23.6245, lng: 85.5245 },
       { name: 'Naisarai, Ramgarh', pincode: '829122', lat: 23.6431, lng: 85.523 },
+      { name: 'Marar, Ranchi Road, Ramgarh', pincode: '829117', lat: 23.6495, lng: 85.5262 },
+      { name: 'Kuju Market, Ramgarh', pincode: '829316', lat: 23.7222, lng: 85.5045 },
     ],
   },
   {
@@ -199,6 +205,7 @@ export interface KnownIndiaPlaceEntry {
   lat: number;
   lng: number;
   placeType: string;
+  aliases?: string[];
 }
 
 export const KNOWN_INDIA_PLACES: KnownIndiaPlaceEntry[] = [
@@ -217,6 +224,48 @@ export const KNOWN_INDIA_PLACES: KnownIndiaPlaceEntry[] = [
       placeType: 'market',
     }))
   ),
+  {
+    id: 'extra_goriyari_bagh_ramgarh',
+    primaryName: 'Goriyari Bagh (Gariyadih), Ramgarh Cantt',
+    secondaryLabel: 'Ramgarh Cantt, Jharkhand 829122',
+    fullLabel: 'Goriyari Bagh, Ramgarh Cantt, Jharkhand 829122',
+    city: 'Ramgarh Cantt',
+    area: 'Goriyari Bagh',
+    state: 'Jharkhand',
+    pincode: '829122',
+    lat: 23.6266,
+    lng: 85.5142,
+    placeType: 'locality',
+    aliases: ['goriyaribag', 'goriyari bag', 'goriyaribagh', 'gariyadih', 'goriyadih', 'goriari bag'],
+  },
+  {
+    id: 'extra_miloni_club_ramgarh',
+    primaryName: 'Miloni Club (Milanee Club), Main Road',
+    secondaryLabel: 'Ramgarh Cantt, Jharkhand 829122',
+    fullLabel: 'Miloni Club, Main Road, Ramgarh Cantt, Jharkhand 829122',
+    city: 'Ramgarh Cantt',
+    area: 'Miloni Club, Main Road',
+    state: 'Jharkhand',
+    pincode: '829122',
+    lat: 23.6336,
+    lng: 85.5162,
+    placeType: 'landmark',
+    aliases: ['miloni club', 'miloni', 'milanee club', 'milanee', 'miloni club ramgarh'],
+  },
+  {
+    id: 'extra_nawabganj_ramgarh',
+    primaryName: 'Nawabganj / Lohar Tola, Ramgarh Cantt',
+    secondaryLabel: 'Ramgarh Cantt, Jharkhand 829122',
+    fullLabel: 'Nawabganj, Ramgarh Cantt, Jharkhand 829122',
+    city: 'Ramgarh Cantt',
+    area: 'Nawabganj',
+    state: 'Jharkhand',
+    pincode: '829122',
+    lat: 23.6318,
+    lng: 85.5179,
+    placeType: 'locality',
+    aliases: ['nawabganj ramgarh', 'lohar tola ramgarh', 'ramgarh cantt'],
+  },
   // Additional multi-state Gola Road / Bazar Tand / regional market hubs for realistic progressive filtering
   {
     id: 'extra_gola_road_bazar_tand_ramgarh_main',
@@ -230,6 +279,7 @@ export const KNOWN_INDIA_PLACES: KnownIndiaPlaceEntry[] = [
     lat: 23.6279,
     lng: 85.5198,
     placeType: 'road',
+    aliases: ['gola road bazar taan', 'bazar taan', 'ramgarh cantt'],
   },
   {
     id: 'extra_gola_road_muzaffarpur',
