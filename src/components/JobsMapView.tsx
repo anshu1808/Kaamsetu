@@ -26,6 +26,7 @@ interface JobsMapViewProps {
   onViewDetails?: (job: JobPosting) => void;
   onRequireAuth?: (reason: string, action: GatedJobAction, job: JobPosting) => void;
   onCloseRecruitment?: (job: JobPosting) => void;
+  onArchive?: (job: JobPosting) => void;
 }
 
 function escapeHtml(raw: string): string {
@@ -73,6 +74,7 @@ export function JobsMapView({
   onViewDetails,
   onRequireAuth,
   onCloseRecruitment,
+  onArchive,
 }: JobsMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -219,6 +221,7 @@ export function JobsMapView({
             onViewDetails={onViewDetails}
             onRequireAuth={onRequireAuth}
             onCloseRecruitment={onCloseRecruitment}
+            onArchive={onArchive}
           />
         </div>
       )}

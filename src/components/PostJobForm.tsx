@@ -14,6 +14,7 @@ import {
   Calendar,
   CheckCircle2,
   Crosshair,
+  Eraser,
   History,
   Loader2,
   MapPin,
@@ -63,7 +64,7 @@ import {
   resolveScheduleDate,
   sanitizeText,
 } from '../utils/dates';
-import { encodeGeohash } from '../utils/geo';
+import { computeDistanceKm, encodeGeohash } from '../utils/geo';
 import {
   getLastShopTemplate,
   getRecentPlaces,
@@ -193,6 +194,13 @@ interface PostJobFormProps {
   defaultPhone: string;
   language: LanguageCode;
   t: TranslationDict;
+  liveGpsCoords: { lat: number; lng: number } | null;
+  liveGpsStatus: 'idle' | 'locating' | 'active' | 'denied' | 'unavailable';
+  liveGpsCity?: string | null;
+  liveGpsArea?: string | null;
+  liveGpsPincode?: string | null;
+  liveGpsLabel?: string | null;
+  onRequestLiveLocation: () => void;
   onRequirePhonePublish: (prefillPhone: string) => void;
   onRequireAuthForAi: () => void;
   onProfileAutoCreated: (profile: UserPublicProfile, privateInfo: UserPrivateInfo) => void;
@@ -229,6 +237,13 @@ export function PostJobForm({
   defaultPhone,
   language,
   t,
+  liveGpsCoords,
+  liveGpsStatus,
+  liveGpsCity,
+  liveGpsArea,
+  liveGpsPincode,
+  liveGpsLabel,
+  onRequestLiveLocation,
   onRequirePhonePublish,
   onRequireAuthForAi,
   onProfileAutoCreated,
@@ -267,9 +282,9 @@ export function PostJobForm({
   const [shiftHours, setShiftHours] = useState(
     initialDraft?.shiftHours ?? '9:00 AM - 6:00 PM'
   );
-  const [city, setCity] = useState(initialDraft?.city ?? profile?.city ?? '');
-  const [area, setArea] = useState(initialDraft?.area ?? profile?.area ?? '');
-  const [pincode, setPincode] = useState(initialDraft?.pincode ?? '');
+  const [city, setCity] = useState(initialDraft?.city ?? liveGpsCity ?? '');
+  const [area, setArea] = useState(initialDraft?.area ?? liveGpsArea ?? '');
+  const [pincode, setPincode] = useState(initialDraft?.pincode ?? liveGpsPincode ?? '');
   const [workersNeeded, setWorkersNeeded] = useState(initialDraft?.workersNeeded ?? '1');
   const [description, setDescription] = useState(initialDraft?.description ?? '');
   const [showPhone, setShowPhone] = useState(initialDraft?.showPhone ?? true);
@@ -277,13 +292,13 @@ export function PostJobForm({
     initialDraft?.contactPhone ?? defaultPhone ?? ''
   );
 
-  // Location Picker & Live Autocomplete state
+  // Location Picker & Live Autocomplete state (strictly anchored within liveGpsCoords + postRadiusKm)
+  const [postRadiusKm, setPostRadiusKm] = useState<number>(30);
   const [lat, setLat] = useState<number | null>(initialDraft?.lat ?? null);
   const [lng, setLng] = useState<number | null>(initialDraft?.lng ?? null);
   const [geohash, setGeohash] = useState(initialDraft?.geohash ?? '');
   const [locationLabel, setLocationLabel] = useState(initialDraft?.locationLabel ?? '');
   const [addressQuery, setAddressQuery] = useState(initialDraft?.addressQuery ?? '');
-  const [userGpsCoords, setUserGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [placeSuggestions, setPlaceSuggestions] = useState<PlaceSuggestion[]>([]);
   const [pinLocalities, setPinLocalities] = useState<PlaceSuggestion[]>([]);
   const [customAreaMode, setCustomAreaMode] = useState(false);
@@ -291,6 +306,8 @@ export function PostJobForm({
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const userGpsCoords = liveGpsCoords;
+  const isLocating = locating || liveGpsStatus === 'locating';
 
   const [wageHint, setWageHint] = useState<FairWageHint | null>(null);
   const [checkingWage, setCheckingWage] = useState(false);
@@ -304,9 +321,11 @@ export function PostJobForm({
   const [dailyUsed, setDailyUsed] = useState<number | null>(null);
   const [publishedSummary, setPublishedSummary] = useState<PublishedSummary | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [hasAssistantApplied, setHasAssistantApplied] = useState(false);
 
   const autoPublishingRef = useRef(false);
   const suggestBoxRef = useRef<HTMLDivElement | null>(null);
+  const preAssistantDraftRef = useRef<PostJobDraft | null>(null);
 
   const resolvedStartDate = resolveScheduleDate(scheduleType, customDate);
   const parsedDays =
@@ -344,10 +363,10 @@ export function PostJobForm({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  // Progressive place autocomplete as user types
+  // Progressive place autocomplete filtered strictly around live GPS coordinates
   useEffect(() => {
     const q = addressQuery.trim();
-    if (q.length < 2) {
+    if (q.length < 2 || !liveGpsCoords) {
       setPlaceSuggestions([]);
       setSuggestionsLoading(false);
       return;
@@ -357,9 +376,19 @@ export function PostJobForm({
     setSuggestionsLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await autocompletePlacesClient(q, city.trim(), 10, pincode.trim());
+        const res = await autocompletePlacesClient(
+          q,
+          liveGpsCity || city.trim(),
+          10,
+          pincode.trim()
+        );
         if (!cancelled) {
-          setPlaceSuggestions(res.suggestions || []);
+          const withinRange = (res.suggestions || []).filter(
+            (s) =>
+              computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
+              postRadiusKm
+          );
+          setPlaceSuggestions(withinRange);
         }
       } catch {
         if (!cancelled) {
@@ -376,14 +405,95 @@ export function PostJobForm({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [addressQuery, city, pincode]);
+  }, [addressQuery, city, pincode, liveGpsCoords, liveGpsCity, postRadiusKm]);
 
-  // Hydrate empty city/area/phone if profile arrives after initial mount
+  // Hydrate phone from account when available
   useEffect(() => {
-    if (!city && profile?.city) setCity(profile.city);
-    if (!area && profile?.area) setArea(profile.area);
     if (!contactPhone && defaultPhone) setContactPhone(defaultPhone);
-  }, [profile?.city, profile?.area, defaultPhone, city, area, contactPhone]);
+  }, [defaultPhone, contactPhone]);
+
+  // Strictly anchor posting coordinates and city/area to live GPS location and allowed range
+  useEffect(() => {
+    if (!liveGpsCoords) return;
+
+    const currentDist =
+      lat !== null && lng !== null
+        ? computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, lat, lng)
+        : Infinity;
+
+    if (lat === null || lng === null || currentDist > postRadiusKm) {
+      const gpsLat = Number(liveGpsCoords.lat.toFixed(6));
+      const gpsLng = Number(liveGpsCoords.lng.toFixed(6));
+      setLat(gpsLat);
+      setLng(gpsLng);
+      setGeohash(encodeGeohash(gpsLat, gpsLng));
+      setLocationError(null);
+
+      if (liveGpsCity) {
+        setCity(liveGpsCity);
+        setWageHint(null);
+      }
+      if (liveGpsArea) {
+        setArea(liveGpsArea);
+        setCustomAreaMode(false);
+      }
+      if (liveGpsPincode && BLUEPRINT_LIMITS.PINCODE_PATTERN.test(liveGpsPincode)) {
+        setPincode(liveGpsPincode);
+      }
+      if (liveGpsLabel) {
+        const cleanLabel = sanitizeText(liveGpsLabel, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
+        setLocationLabel(cleanLabel);
+        setAddressQuery(cleanLabel);
+      } else {
+        setLocationLabel(`${gpsLat.toFixed(4)}, ${gpsLng.toFixed(4)}`);
+        reverseGeocodeClient(gpsLat, gpsLng)
+          .then((res) => {
+            if (res.label) {
+              const cleanLabel = sanitizeText(res.label, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
+              setLocationLabel(cleanLabel);
+              setAddressQuery(cleanLabel);
+            }
+            if (res.city) {
+              setCity(res.city);
+              setWageHint(null);
+            }
+            if (res.area) {
+              setArea(res.area);
+              setCustomAreaMode(false);
+            }
+            if (res.pincode && BLUEPRINT_LIMITS.PINCODE_PATTERN.test(res.pincode)) {
+              setPincode(res.pincode);
+            }
+          })
+          .catch(() => {
+            // keep coordinate fallback
+          });
+      }
+      return;
+    }
+
+    if (liveGpsCity && !city.trim()) setCity(liveGpsCity);
+    if (liveGpsArea && !area.trim()) setArea(liveGpsArea);
+    if (liveGpsPincode && !pincode.trim() && BLUEPRINT_LIMITS.PINCODE_PATTERN.test(liveGpsPincode)) {
+      setPincode(liveGpsPincode);
+    }
+    if (liveGpsLabel && !locationLabel.trim()) {
+      setLocationLabel(sanitizeText(liveGpsLabel, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX));
+    }
+  }, [
+    liveGpsCoords,
+    liveGpsCity,
+    liveGpsArea,
+    liveGpsPincode,
+    liveGpsLabel,
+    postRadiusKm,
+    lat,
+    lng,
+    city,
+    area,
+    pincode,
+    locationLabel,
+  ]);
 
   // Keep draft synced to sessionStorage & memory
   useEffect(() => {
@@ -476,7 +586,27 @@ export function PostJobForm({
     nextLng: number,
     knownLabel?: string,
     autoFillStructuredFields = false
-  ) => {
+  ): Promise<boolean> => {
+    if (!liveGpsCoords) {
+      setLocationError(t.liveLocationPostRequiredErr);
+      return false;
+    }
+    const maxKm = Math.max(5, Math.min(50, postRadiusKm));
+    const distKm = computeDistanceKm(
+      liveGpsCoords.lat,
+      liveGpsCoords.lng,
+      nextLat,
+      nextLng
+    );
+    if (distKm > maxKm) {
+      setLocationError(
+        t.postLocationOutOfRangeErr
+          .replace('{km}', String(maxKm))
+          .replace('{dist}', distKm.toFixed(1))
+      );
+      return false;
+    }
+
     setLocationError(null);
     setLat(nextLat);
     setLng(nextLng);
@@ -484,7 +614,7 @@ export function PostJobForm({
 
     if (knownLabel) {
       setLocationLabel(sanitizeText(knownLabel, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX));
-      return;
+      return true;
     }
 
     setLocationLabel(`${nextLat.toFixed(4)}, ${nextLng.toFixed(4)}`);
@@ -514,8 +644,13 @@ export function PostJobForm({
           setPincode(res.pincode);
           lookupPincodeClient(res.pincode)
             .then((pinRes) => {
-              if (pinRes.suggestions.length > 0) {
-                setPinLocalities(pinRes.suggestions);
+              const localOnly = pinRes.suggestions.filter(
+                (s) =>
+                  computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
+                  maxKm
+              );
+              if (localOnly.length > 0) {
+                setPinLocalities(localOnly);
               }
             })
             .catch(() => {
@@ -526,10 +661,32 @@ export function PostJobForm({
     } catch {
       // Keep coordinate label fallback
     }
+    return true;
   };
 
   const handleSelectPlaceSuggestion = async (place: PlaceSuggestion) => {
     setSuggestionsOpen(false);
+    if (!liveGpsCoords) {
+      setLocationError(t.liveLocationPostRequiredErr);
+      onRequestLiveLocation();
+      return;
+    }
+
+    let finalLat = place.lat;
+    let finalLng = place.lng;
+    if (!finalLat || !finalLng) {
+      try {
+        const geo = await geocodeAddressClient(place.fullLabel);
+        finalLat = geo.lat;
+        finalLng = geo.lng;
+      } catch {
+        // leave coordinates as-is
+      }
+    }
+
+    const applied = await applyCoordinates(finalLat, finalLng, place.fullLabel);
+    if (!applied) return;
+
     setAddressQuery(place.fullLabel);
     if (place.city) {
       setCity(place.city);
@@ -543,21 +700,14 @@ export function PostJobForm({
       setPincode(place.pincode);
       lookupPincodeClient(place.pincode)
         .then((pinRes) => {
-          if (pinRes.suggestions.length > 0) setPinLocalities(pinRes.suggestions);
+          const localOnly = pinRes.suggestions.filter(
+            (s) =>
+              computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
+              postRadiusKm
+          );
+          if (localOnly.length > 0) setPinLocalities(localOnly);
         })
         .catch(() => {});
-    }
-
-    let finalLat = place.lat;
-    let finalLng = place.lng;
-    if (!finalLat || !finalLng) {
-      try {
-        const geo = await geocodeAddressClient(place.fullLabel);
-        finalLat = geo.lat;
-        finalLng = geo.lng;
-      } catch {
-        // leave coordinates as-is
-      }
     }
 
     saveRecentPlace({
@@ -573,56 +723,46 @@ export function PostJobForm({
       lng: finalLng,
       placeType: place.source,
     });
-    await applyCoordinates(finalLat, finalLng, place.fullLabel);
   };
 
   const handleApplyLastShopTemplate = async () => {
     if (!lastShopTemplate) return;
     if (lastShopTemplate.shopName) setShopName(lastShopTemplate.shopName);
-    if (lastShopTemplate.city) setCity(lastShopTemplate.city);
-    if (lastShopTemplate.area) setArea(lastShopTemplate.area);
-    if (lastShopTemplate.pincode) setPincode(lastShopTemplate.pincode);
     if (lastShopTemplate.shiftHours) setShiftHours(lastShopTemplate.shiftHours);
     if (lastShopTemplate.contactPhone) {
       setShowPhone(true);
       setContactPhone(lastShopTemplate.contactPhone);
     }
     if (
+      liveGpsCoords &&
       typeof lastShopTemplate.lat === 'number' &&
       typeof lastShopTemplate.lng === 'number'
     ) {
-      await applyCoordinates(
+      const applied = await applyCoordinates(
         lastShopTemplate.lat,
         lastShopTemplate.lng,
         lastShopTemplate.locationLabel
       );
-      setAddressQuery(lastShopTemplate.locationLabel);
+      if (applied) {
+        if (lastShopTemplate.city) setCity(lastShopTemplate.city);
+        if (lastShopTemplate.area) setArea(lastShopTemplate.area);
+        if (lastShopTemplate.pincode) setPincode(lastShopTemplate.pincode);
+        setAddressQuery(lastShopTemplate.locationLabel);
+      }
     }
   };
 
   const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setLocationError(t.gpsUnavailableMsg);
-      return;
-    }
     setLocationError(null);
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const gpsLat = Number(pos.coords.latitude.toFixed(6));
-        const gpsLng = Number(pos.coords.longitude.toFixed(6));
-        setUserGpsCoords({ lat: gpsLat, lng: gpsLng });
-        await applyCoordinates(gpsLat, gpsLng, undefined, true);
-        setLocating(false);
-      },
-      (err) => {
-        setLocating(false);
-        setLocationError(
-          err.code === err.PERMISSION_DENIED ? t.gpsDeniedMsg : t.gpsUnavailableMsg
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+    onRequestLiveLocation();
+    if (liveGpsCoords) {
+      applyCoordinates(
+        Number(liveGpsCoords.lat.toFixed(6)),
+        Number(liveGpsCoords.lng.toFixed(6)),
+        undefined,
+        true
+      );
+    }
   };
 
   const resolveAddressString = async (
@@ -632,21 +772,46 @@ export function PostJobForm({
   ) => {
     const q = rawQuery.trim();
     if (q.length < 2) return;
+    if (!liveGpsCoords) {
+      setLocationError(t.liveLocationPostRequiredErr);
+      onRequestLiveLocation();
+      return;
+    }
     setLocationError(null);
     setLocating(true);
     setSuggestionsOpen(false);
-    const activeCityHint = (overrideCityHint ?? city).trim();
+    const activeCityHint = (overrideCityHint ?? liveGpsCity ?? city).trim();
     const activePinHint = (overridePinHint ?? pincode).trim();
     try {
       const auto = await autocompletePlacesClient(q, activeCityHint, 6, activePinHint);
-      if (auto.suggestions.length > 0) {
-        await handleSelectPlaceSuggestion(auto.suggestions[0]);
+      const localMatch = auto.suggestions.find(
+        (s) =>
+          computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
+          postRadiusKm
+      );
+      if (localMatch) {
+        await handleSelectPlaceSuggestion(localMatch);
+      } else if (auto.suggestions.length > 0) {
+        const first = auto.suggestions[0];
+        const distKm = computeDistanceKm(
+          liveGpsCoords.lat,
+          liveGpsCoords.lng,
+          first.lat,
+          first.lng
+        );
+        setLocationError(
+          t.postLocationOutOfRangeErr
+            .replace('{km}', String(postRadiusKm))
+            .replace('{dist}', distKm.toFixed(1))
+        );
       } else {
         const res = await geocodeAddressClient(q, activeCityHint, activePinHint);
-        if (res.city && !city.trim()) setCity(res.city);
-        if (res.area && !area.trim()) setArea(res.area);
-        if (res.pincode && !pincode.trim()) setPincode(res.pincode);
-        await applyCoordinates(res.lat, res.lng, res.label);
+        const applied = await applyCoordinates(res.lat, res.lng, res.label);
+        if (applied) {
+          if (res.city) setCity(res.city);
+          if (res.area) setArea(res.area);
+          if (res.pincode) setPincode(res.pincode);
+        }
       }
     } catch (err: unknown) {
       setLocationError(err instanceof Error ? err.message : String(err));
@@ -660,10 +825,12 @@ export function PostJobForm({
   };
 
   const handleResolveStructuredArea = async () => {
-    const combined = [area.trim(), city.trim(), pincode.trim()].filter(Boolean).join(', ');
+    const combined = [area.trim(), (liveGpsCity || city).trim(), pincode.trim()]
+      .filter(Boolean)
+      .join(', ');
     if (combined.length < 2) return;
     setAddressQuery(combined);
-    await resolveAddressString(combined, city.trim(), pincode.trim());
+    await resolveAddressString(combined, (liveGpsCity || city).trim(), pincode.trim());
   };
 
   const handlePincodeChange = async (rawPin: string) => {
@@ -676,21 +843,50 @@ export function PostJobForm({
       return;
     }
 
+    if (!liveGpsCoords) {
+      setLocationError(t.liveLocationPostRequiredErr);
+      onRequestLiveLocation();
+      return;
+    }
+
     setLocating(true);
     setLocationError(null);
     try {
       const res = await lookupPincodeClient(digitsOnly);
       if (res.suggestions.length > 0) {
-        setPinLocalities(res.suggestions);
-        setCustomAreaMode(false);
-        const first = res.suggestions[0];
-        if (first.city) {
-          setCity(first.city);
-          setWageHint(null);
+        const localSuggestions = res.suggestions.filter(
+          (s) =>
+            computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
+            postRadiusKm
+        );
+        if (localSuggestions.length === 0) {
+          const first = res.suggestions[0];
+          const distKm = computeDistanceKm(
+            liveGpsCoords.lat,
+            liveGpsCoords.lng,
+            first.lat,
+            first.lng
+          );
+          setPinLocalities([]);
+          setLocationError(
+            t.postLocationOutOfRangeErr
+              .replace('{km}', String(postRadiusKm))
+              .replace('{dist}', distKm.toFixed(1))
+          );
+          return;
         }
-        if (first.area) setArea(first.area);
-        setAddressQuery(first.fullLabel);
-        await applyCoordinates(first.lat, first.lng, first.fullLabel);
+        setPinLocalities(localSuggestions);
+        setCustomAreaMode(false);
+        const first = localSuggestions[0];
+        const applied = await applyCoordinates(first.lat, first.lng, first.fullLabel);
+        if (applied) {
+          if (first.city) {
+            setCity(first.city);
+            setWageHint(null);
+          }
+          if (first.area) setArea(first.area);
+          setAddressQuery(first.fullLabel);
+        }
       }
     } catch {
       // user can still enter manually or search on map
@@ -744,6 +940,225 @@ export function PostJobForm({
     }
   };
 
+  const captureCurrentDraftObj = useCallback(
+    (): PostJobDraft => ({
+      aiPromptText,
+      title,
+      shopName,
+      category,
+      subCategory,
+      wageAmount,
+      wageType,
+      scheduleType,
+      customDate,
+      endDate,
+      numberOfDays,
+      shiftHours,
+      city,
+      area,
+      pincode,
+      workersNeeded,
+      description,
+      showPhone,
+      contactPhone,
+      lat,
+      lng,
+      geohash,
+      locationLabel,
+      addressQuery,
+      pendingAutoPublish,
+    }),
+    [
+      aiPromptText,
+      title,
+      shopName,
+      category,
+      subCategory,
+      wageAmount,
+      wageType,
+      scheduleType,
+      customDate,
+      endDate,
+      numberOfDays,
+      shiftHours,
+      city,
+      area,
+      pincode,
+      workersNeeded,
+      description,
+      showPhone,
+      contactPhone,
+      lat,
+      lng,
+      geohash,
+      locationLabel,
+      addressQuery,
+      pendingAutoPublish,
+    ]
+  );
+
+  const applyDraftSnapshot = useCallback((snap: PostJobDraft) => {
+    setAiPromptText(snap.aiPromptText);
+    setTitle(snap.title);
+    setShopName(snap.shopName);
+    setCategory(snap.category);
+    setSubCategory(snap.subCategory);
+    setWageAmount(snap.wageAmount);
+    setWageType(snap.wageType);
+    setScheduleType(snap.scheduleType);
+    setCustomDate(snap.customDate);
+    setEndDate(snap.endDate);
+    setNumberOfDays(snap.numberOfDays);
+    setShiftHours(snap.shiftHours);
+    setCity(snap.city);
+    setArea(snap.area);
+    setPincode(snap.pincode);
+    setWorkersNeeded(snap.workersNeeded);
+    setDescription(snap.description);
+    setShowPhone(snap.showPhone);
+    setContactPhone(snap.contactPhone);
+    setLat(snap.lat);
+    setLng(snap.lng);
+    setGeohash(snap.geohash);
+    setLocationLabel(snap.locationLabel);
+    setAddressQuery(snap.addressQuery);
+    setWageHint(null);
+    setErrorMsg(null);
+    setAiError(null);
+  }, []);
+
+  const handleOpenAssistantModal = () => {
+    preAssistantDraftRef.current = captureCurrentDraftObj();
+    setAssistantOpen(true);
+  };
+
+  const handleUndoAssistantChanges = () => {
+    if (preAssistantDraftRef.current) {
+      applyDraftSnapshot(preAssistantDraftRef.current);
+      preAssistantDraftRef.current = null;
+    } else {
+      clearAllFormFields();
+    }
+    setHasAssistantApplied(false);
+  };
+
+  const clearAllFormFields = () => {
+    clearDraftStorage();
+    preAssistantDraftRef.current = null;
+    setHasAssistantApplied(false);
+    setPublishedSummary(null);
+    setPendingAutoPublish(false);
+    setAiPromptText('');
+    setTitle('');
+    setShopName('');
+    setCategory('shop_helper');
+    setSubCategory('');
+    setWageAmount('');
+    setWageType('daily');
+    setScheduleType('today');
+    setCustomDate(formatLocalYyyyMmDd(0));
+    setNumberOfDays('1');
+    setEndDate(formatLocalYyyyMmDd(0));
+    setShiftHours('');
+    setCity(liveGpsCity || '');
+    setArea(liveGpsArea || '');
+    setPincode(liveGpsPincode || '');
+    setPinLocalities([]);
+    setCustomAreaMode(false);
+    setWorkersNeeded('1');
+    setDescription('');
+    setShowPhone(true);
+    setContactPhone('');
+    if (liveGpsCoords) {
+      const gpsLat = Number(liveGpsCoords.lat.toFixed(6));
+      const gpsLng = Number(liveGpsCoords.lng.toFixed(6));
+      setLat(gpsLat);
+      setLng(gpsLng);
+      setGeohash(encodeGeohash(gpsLat, gpsLng));
+      setLocationLabel(liveGpsLabel || `${gpsLat.toFixed(4)}, ${gpsLng.toFixed(4)}`);
+      setAddressQuery(liveGpsLabel || '');
+    } else {
+      setLat(null);
+      setLng(null);
+      setGeohash('');
+      setLocationLabel('');
+      setAddressQuery('');
+    }
+    setWageHint(null);
+    setErrorMsg(null);
+    setLocationError(null);
+    setAiError(null);
+  };
+
+  const handleApplyAssistantPatch = async (patch: AssistantJobPatch) => {
+    if (!patch || Object.keys(patch).length === 0) return;
+    if (!preAssistantDraftRef.current) {
+      preAssistantDraftRef.current = captureCurrentDraftObj();
+    }
+    setHasAssistantApplied(true);
+
+    if (patch.title !== undefined) setTitle(patch.title);
+    if (patch.shopName !== undefined) setShopName(patch.shopName);
+    if (patch.description !== undefined) setDescription(patch.description);
+    if (patch.category) {
+      setCategory(patch.category);
+      if (!patch.subCategory) {
+        setSubCategory(SUBCATEGORIES_BY_CATEGORY[patch.category]?.[0]?.label || '');
+      }
+    }
+    if (patch.subCategory !== undefined) setSubCategory(patch.subCategory);
+    if (typeof patch.wageAmount === 'number') setWageAmount(String(patch.wageAmount));
+    if (patch.wageType) setWageType(patch.wageType);
+    if (patch.scheduleType) setScheduleType(patch.scheduleType);
+    if (patch.workDate) setCustomDate(patch.workDate);
+
+    if (typeof patch.numberOfDays === 'number' && patch.numberOfDays > 1) {
+      setNumberOfDays(String(patch.numberOfDays));
+      setScheduleType('date_range');
+      const start = patch.workDate || resolvedStartDate;
+      setEndDate(patch.endDate || addDaysToYyyyMmDd(start, patch.numberOfDays - 1));
+    } else if (patch.numberOfDays === 1) {
+      setNumberOfDays('1');
+      if (!patch.scheduleType || patch.scheduleType === 'date_range') {
+        setScheduleType('today');
+      }
+      setEndDate(patch.workDate || resolvedStartDate);
+    } else if (patch.endDate) {
+      setEndDate(patch.endDate);
+    }
+
+    if (patch.shiftHours !== undefined) setShiftHours(patch.shiftHours);
+    if (typeof patch.workersNeeded === 'number') {
+      setWorkersNeeded(String(patch.workersNeeded));
+    }
+    if (patch.contactPhone !== undefined) {
+      setShowPhone(true);
+      setContactPhone(patch.contactPhone);
+    }
+    setWageHint(null);
+
+    if (liveGpsCoords && typeof patch.lat === 'number' && typeof patch.lng === 'number') {
+      const nextLabel =
+        patch.locationLabel ||
+        [patch.area || area, patch.city || city].filter(Boolean).join(', ');
+      const applied = await applyCoordinates(patch.lat, patch.lng, nextLabel);
+      if (applied) {
+        if (patch.city !== undefined) setCity(patch.city);
+        if (patch.area !== undefined) setArea(patch.area);
+        if (patch.pincode !== undefined) setPincode(patch.pincode);
+        if (nextLabel) setAddressQuery(nextLabel);
+      }
+    } else if (patch.city && liveGpsCity && patch.city.toLowerCase() !== liveGpsCity.toLowerCase()) {
+      setLocationError(
+        t.postLocationOutOfRangeErr
+          .replace('{km}', String(postRadiusKm))
+          .replace('{dist}', `${postRadiusKm}+`)
+      );
+    } else if (!liveGpsCoords && (patch.city || patch.area || patch.pincode)) {
+      setLocationError(t.liveLocationPostRequiredErr);
+    }
+  };
+
   const handleAiQuickFill = async () => {
     const text = aiPromptText.trim();
     if (!text) return;
@@ -752,100 +1167,40 @@ export function PostJobForm({
       return;
     }
 
+    preAssistantDraftRef.current = captureCurrentDraftObj();
     setAiError(null);
     setAiFilling(true);
     try {
       const parsed = await aiParseJob({
         text,
         language,
-        defaultCity: city || profile?.city || '',
+        defaultCity: liveGpsCity || city || '',
         todayDate: formatLocalYyyyMmDd(0),
+        currentDraft: {
+          title,
+          shopName,
+          category,
+          subCategory,
+          wageAmount: Number(wageAmount) || undefined,
+          wageType,
+          scheduleType,
+          workDate: resolvedStartDate,
+          numberOfDays: parsedDays,
+          endDate: resolvedEndDate || undefined,
+          shiftHours,
+          city: liveGpsCity || city,
+          area,
+          pincode,
+          workersNeeded: Number(workersNeeded) || undefined,
+          description,
+        },
       });
 
-      setTitle(parsed.title);
-      setShopName(parsed.shopName);
-      setDescription(parsed.description);
-      setCategory(parsed.category);
-      if (parsed.subCategory) {
-        setSubCategory(parsed.subCategory);
-      } else {
-        setSubCategory(SUBCATEGORIES_BY_CATEGORY[parsed.category]?.[0]?.label || '');
-      }
-      setWageAmount(String(parsed.wageAmount));
-      setWageType(parsed.wageType);
-      setScheduleType(parsed.scheduleType);
-      setCustomDate(parsed.workDate);
-      if (parsed.numberOfDays && parsed.numberOfDays > 1) {
-        setNumberOfDays(String(parsed.numberOfDays));
-        setEndDate(
-          parsed.endDate || addDaysToYyyyMmDd(parsed.workDate, parsed.numberOfDays - 1)
-        );
-      } else {
-        setNumberOfDays('1');
-      }
-      setShiftHours(parsed.shiftHours);
-      if (parsed.city) setCity(parsed.city);
-      if (parsed.area) setArea(parsed.area);
-      if (parsed.pincode) setPincode(parsed.pincode);
-      setWorkersNeeded(String(parsed.workersNeeded));
-      setWageHint(null);
-
-      if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
-        await applyCoordinates(
-          parsed.lat,
-          parsed.lng,
-          parsed.locationLabel || `${parsed.area}, ${parsed.city}`
-        );
-      }
+      await handleApplyAssistantPatch(parsed);
     } catch (err: unknown) {
       setAiError(err instanceof Error ? err.message : String(err));
     } finally {
       setAiFilling(false);
-    }
-  };
-
-  const handleApplyAssistantPatch = async (patch: AssistantJobPatch) => {
-    if (patch.title) setTitle(patch.title);
-    if (patch.shopName) setShopName(patch.shopName);
-    if (patch.description) setDescription(patch.description);
-    if (patch.category) {
-      setCategory(patch.category);
-      if (!patch.subCategory) {
-        setSubCategory(SUBCATEGORIES_BY_CATEGORY[patch.category]?.[0]?.label || '');
-      }
-    }
-    if (patch.subCategory) setSubCategory(patch.subCategory);
-    if (typeof patch.wageAmount === 'number') setWageAmount(String(patch.wageAmount));
-    if (patch.wageType) setWageType(patch.wageType);
-    if (patch.scheduleType) setScheduleType(patch.scheduleType);
-    if (patch.workDate) setCustomDate(patch.workDate);
-    if (typeof patch.numberOfDays === 'number' && patch.numberOfDays > 1) {
-      setNumberOfDays(String(patch.numberOfDays));
-      setScheduleType('date_range');
-      const start = patch.workDate || resolvedStartDate;
-      setEndDate(patch.endDate || addDaysToYyyyMmDd(start, patch.numberOfDays - 1));
-    } else if (patch.endDate) {
-      setEndDate(patch.endDate);
-    }
-    if (patch.shiftHours) setShiftHours(patch.shiftHours);
-    if (patch.city) setCity(patch.city);
-    if (patch.area) setArea(patch.area);
-    if (patch.pincode) setPincode(patch.pincode);
-    if (typeof patch.workersNeeded === 'number') {
-      setWorkersNeeded(String(patch.workersNeeded));
-    }
-    if (patch.contactPhone) {
-      setShowPhone(true);
-      setContactPhone(patch.contactPhone);
-    }
-    setWageHint(null);
-
-    if (typeof patch.lat === 'number' && typeof patch.lng === 'number') {
-      await applyCoordinates(
-        patch.lat,
-        patch.lng,
-        patch.locationLabel || `${patch.area || area}, ${patch.city || city}`
-      );
     }
   };
 
@@ -925,6 +1280,9 @@ export function PostJobForm({
     if (cleanPin && !BLUEPRINT_LIMITS.PINCODE_PATTERN.test(cleanPin)) {
       return { ok: false as const, error: 'PIN code must be a valid 6-digit Indian PIN code.' };
     }
+    if (!liveGpsCoords) {
+      return { ok: false as const, error: t.liveLocationPostRequiredErr };
+    }
     if (
       lat === null ||
       lng === null ||
@@ -932,6 +1290,21 @@ export function PostJobForm({
       cleanLocationLabel.length < 2
     ) {
       return { ok: false as const, error: t.locationRequiredErr };
+    }
+    const maxAllowedKm = Math.max(5, Math.min(50, postRadiusKm));
+    const distFromLive = computeDistanceKm(
+      liveGpsCoords.lat,
+      liveGpsCoords.lng,
+      lat,
+      lng
+    );
+    if (distFromLive > maxAllowedKm) {
+      return {
+        ok: false as const,
+        error: t.postLocationOutOfRangeErr
+          .replace('{km}', String(maxAllowedKm))
+          .replace('{dist}', distFromLive.toFixed(1)),
+      };
     }
     if (showPhone && cleanPhone.length < BLUEPRINT_LIMITS.PHONE_MIN_WHEN_SHOWN) {
       return {
@@ -960,6 +1333,8 @@ export function PostJobForm({
       geohash,
     };
   }, [
+    liveGpsCoords,
+    postRadiusKm,
     title,
     shopName,
     description,
@@ -977,6 +1352,8 @@ export function PostJobForm({
     lng,
     geohash,
     t.locationRequiredErr,
+    t.liveLocationPostRequiredErr,
+    t.postLocationOutOfRangeErr,
   ]);
 
   const executePublish = useCallback(
@@ -1268,22 +1645,33 @@ export function PostJobForm({
     setNumberOfDays('1');
     setEndDate(formatLocalYyyyMmDd(0));
     setShiftHours('9:00 AM - 6:00 PM');
-    setCity(profile?.city || '');
-    setArea(profile?.area || '');
-    setPincode('');
+    setCity(liveGpsCity || '');
+    setArea(liveGpsArea || '');
+    setPincode(liveGpsPincode || '');
     setPinLocalities([]);
     setCustomAreaMode(false);
     setWorkersNeeded('1');
     setDescription('');
     setShowPhone(true);
     setContactPhone(defaultPhone || '');
-    setLat(null);
-    setLng(null);
-    setGeohash('');
-    setLocationLabel('');
-    setAddressQuery('');
+    if (liveGpsCoords) {
+      const gpsLat = Number(liveGpsCoords.lat.toFixed(6));
+      const gpsLng = Number(liveGpsCoords.lng.toFixed(6));
+      setLat(gpsLat);
+      setLng(gpsLng);
+      setGeohash(encodeGeohash(gpsLat, gpsLng));
+      setLocationLabel(liveGpsLabel || `${gpsLat.toFixed(4)}, ${gpsLng.toFixed(4)}`);
+      setAddressQuery(liveGpsLabel || '');
+    } else {
+      setLat(null);
+      setLng(null);
+      setGeohash('');
+      setLocationLabel('');
+      setAddressQuery('');
+    }
     setWageHint(null);
     setErrorMsg(null);
+    setLocationError(null);
   };
 
   if (publishedSummary) {
@@ -1401,9 +1789,19 @@ export function PostJobForm({
   const showDraftActions = hasDraftContent(currentDraftObj);
   const limitReached = dailyUsed !== null && dailyUsed >= BLUEPRINT_LIMITS.DAILY_JOB_LIMIT;
   const subCategoryOptions = SUBCATEGORIES_BY_CATEGORY[category] || [];
-  const recentPlacesList = getRecentPlaces();
+  const recentPlacesList = useMemo(
+    () =>
+      liveGpsCoords
+        ? getRecentPlaces().filter(
+            (r) =>
+              computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, r.lat, r.lng) <=
+              postRadiusKm
+          )
+        : [],
+    [liveGpsCoords, postRadiusKm]
+  );
   const visibleAutocompleteList =
-    addressQuery.trim().length >= 2 ? placeSuggestions : [];
+    addressQuery.trim().length >= 2 && liveGpsCoords ? placeSuggestions : [];
 
   const multiDayTotal =
     parsedDays > 1 && (wageType === 'daily' || wageType === 'festival') && Number(wageAmount) > 0
@@ -1412,8 +1810,8 @@ export function PostJobForm({
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      {/* Draft & Last-Used Quick Fill Bar */}
-      {(showDraftActions || lastShopTemplate) && (
+      {/* Draft, Undo Assistant & Erase Form Bar */}
+      {(showDraftActions || lastShopTemplate || hasAssistantApplied) && (
         <div className="bg-teal-50 border border-teal-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-teal-900">
           <div className="flex flex-wrap items-center gap-3">
             {showDraftActions && <span>{t.draftSavedNote}</span>}
@@ -1430,16 +1828,28 @@ export function PostJobForm({
               </button>
             )}
           </div>
-          {showDraftActions && (
-            <button
-              type="button"
-              onClick={resetFormForNewPost}
-              className="inline-flex items-center gap-1.5 font-semibold text-teal-800 hover:text-teal-950 min-h-[32px]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{t.clearDraftBtn}</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {hasAssistantApplied && (
+              <button
+                type="button"
+                onClick={handleUndoAssistantChanges}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg transition-colors min-h-[32px]"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+                <span>{t.assistantCancelEraseBtn}</span>
+              </button>
+            )}
+            {showDraftActions && (
+              <button
+                type="button"
+                onClick={clearAllFormFields}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 font-semibold text-teal-800 hover:text-teal-950 min-h-[32px]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t.clearDraftBtn}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -1453,14 +1863,26 @@ export function PostJobForm({
             </h3>
             <p className="text-xs text-slate-300 mt-1">{t.aiQuickFillSub}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => setAssistantOpen(true)}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-colors whitespace-nowrap shrink-0"
-          >
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>{t.openVoiceAssistantBtn}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {hasAssistantApplied && (
+              <button
+                type="button"
+                onClick={handleUndoAssistantChanges}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-200 bg-red-950/70 hover:bg-red-900/80 border border-red-700/60 rounded-xl transition-colors whitespace-nowrap"
+              >
+                <Eraser className="w-4 h-4 shrink-0" />
+                <span>{t.assistantCancelEraseBtn}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleOpenAssistantModal}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-colors whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>{t.openVoiceAssistantBtn}</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2.5">
@@ -1483,7 +1905,7 @@ export function PostJobForm({
             />
             <button
               type="button"
-              disabled={aiFilling || aiPromptText.trim().length < 4}
+              disabled={aiFilling || aiPromptText.trim().length < 2}
               onClick={handleAiQuickFill}
               className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-900 bg-teal-400 hover:bg-teal-300 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
@@ -1532,7 +1954,7 @@ export function PostJobForm({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {/* Job Title & Shop Name with Cached Input History */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block">
@@ -1943,40 +2365,104 @@ export function PostJobForm({
             {wageHintError && <p className="text-xs text-red-700">{wageHintError}</p>}
           </div>
 
-          {/* Streamlined Work Location Card: Search + GPS Auto-Fill + PIN / City / Locality + Map */}
+          {/* Strict Live-GPS Work Location Card: Range Slider + Verified Live City + Within-Range Search & Map */}
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">{t.workLocationTitle}</h3>
-                <p className="text-xs text-slate-600">{t.workLocationSub}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">{t.workLocationTitle}</h3>
+                  {liveGpsCoords && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-100 text-teal-900 text-[11px] font-semibold">
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      <span>{t.liveLocationActiveBadge}</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">{t.workLocationSub}</p>
               </div>
               <button
                 type="button"
-                disabled={locating}
+                disabled={isLocating}
                 onClick={handleUseCurrentLocation}
                 className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
-                {locating ? (
+                {isLocating ? (
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 ) : (
                   <Crosshair className="w-4 h-4 shrink-0" />
                 )}
-                <span>{locating ? t.locatingBtn : t.useMyLocationBtn}</span>
+                <span>{isLocating ? t.locatingBtn : t.useMyLocationBtn}</span>
               </button>
             </div>
 
-            {/* Pan-India Place / Address / PIN Autocomplete */}
+            {!liveGpsCoords ? (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
+                <div className="flex items-start gap-2 font-semibold">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <span>
+                    {liveGpsStatus === 'denied'
+                      ? t.gpsDeniedStrictMsg
+                      : liveGpsStatus === 'unavailable'
+                        ? t.gpsUnavailableStrictMsg
+                        : t.liveLocationPostRequiredErr}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isLocating}
+                  onClick={handleUseCurrentLocation}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-lg"
+                >
+                  <Crosshair className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {liveGpsStatus === 'denied' || liveGpsStatus === 'unavailable'
+                      ? t.retryLiveLocationBtn
+                      : t.useLiveLocationBtn}
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border border-teal-200 rounded-xl px-3.5 py-2.5">
+                <div className="text-xs text-teal-900 font-medium">
+                  <span className="font-semibold">{t.postingRangeLabel}:</span>{' '}
+                  <span className="font-mono-num font-bold text-teal-800">
+                    {t.withinRadiusLabel.replace('{km}', String(postRadiusKm))}
+                  </span>{' '}
+                  <span className="text-slate-500">({t.withinMaxKmHint})</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="range"
+                    min={5}
+                    max={50}
+                    step={5}
+                    value={postRadiusKm}
+                    aria-label={t.postingRangeLabel}
+                    onChange={(e) => setPostRadiusKm(Number(e.target.value))}
+                    className="w-32 sm:w-40 accent-teal-700 cursor-pointer"
+                  />
+                  <span className="text-xs font-mono-num font-bold text-slate-800 min-w-[42px] text-right">
+                    {postRadiusKm} {t.radiusKm}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Within-Range Place / Address / PIN Autocomplete */}
             <div ref={suggestBoxRef} className="relative">
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    disabled={!liveGpsCoords}
                     value={addressQuery}
-                    onFocus={() => setSuggestionsOpen(true)}
+                    onFocus={() => {
+                      if (liveGpsCoords) setSuggestionsOpen(true);
+                    }}
                     onChange={(e) => {
                       setAddressQuery(e.target.value);
-                      setSuggestionsOpen(true);
+                      if (liveGpsCoords) setSuggestionsOpen(true);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -1985,7 +2471,7 @@ export function PostJobForm({
                       }
                     }}
                     placeholder={t.searchAddressPlaceholder}
-                    className="w-full pl-9 pr-8 py-2.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                    className="w-full pl-9 pr-8 py-2.5 text-xs sm:text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                   />
                   {suggestionsLoading && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700 absolute right-3 top-1/2 -translate-y-1/2" />
@@ -1993,7 +2479,7 @@ export function PostJobForm({
                 </div>
                 <button
                   type="button"
-                  disabled={locating || addressQuery.trim().length < 2}
+                  disabled={!liveGpsCoords || isLocating || addressQuery.trim().length < 2}
                   onClick={handleGeocodeAddress}
                   className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
@@ -2001,7 +2487,8 @@ export function PostJobForm({
                 </button>
               </div>
 
-              {suggestionsOpen &&
+              {liveGpsCoords &&
+                suggestionsOpen &&
                 (visibleAutocompleteList.length > 0 ||
                   (addressQuery.trim().length < 2 && recentPlacesList.length > 0)) && (
                   <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-64 overflow-y-auto">
@@ -2046,7 +2533,7 @@ export function PostJobForm({
                 )}
             </div>
 
-            {/* Minimal Required Location Fields: PIN Code (All-India Lookup) · City · Locality */}
+            {/* Minimal Required Location Fields: PIN Code (within live range) · Verified City · Locality */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block">
                 <span className="text-xs font-semibold text-slate-700">{t.pincodeField}</span>
@@ -2054,29 +2541,32 @@ export function PostJobForm({
                   type="text"
                   inputMode="numeric"
                   maxLength={6}
+                  disabled={!liveGpsCoords}
                   value={pincode}
                   onChange={(e) => handlePincodeChange(e.target.value)}
                   placeholder={t.pincodePlaceholder}
-                  className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white font-mono-num focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-500 font-mono-num focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </label>
 
               <label className="block">
-                <span className="text-xs font-semibold text-slate-700">{t.cityField}</span>
-                <AutocompleteInput
-                  historyKey="city"
+                <span className="text-xs font-semibold text-slate-700 flex items-center justify-between gap-1">
+                  <span>{t.cityField}</span>
+                  {liveGpsCoords && (
+                    <span className="text-[10px] font-semibold text-teal-800">
+                      {t.verifiedLiveCityBadge}
+                    </span>
+                  )}
+                </span>
+                <input
+                  type="text"
                   required
+                  readOnly
                   minLength={2}
                   maxLength={BLUEPRINT_LIMITS.CITY_MAX}
                   value={city}
-                  onChange={(val) => {
-                    setCity(val);
-                    setWageHint(null);
-                  }}
-                  extraSuggestions={INDIA_CITY_DIRECTORY.map((c) => c.city)}
-                  recentLabel={t.recentUsedLabel}
-                  placeholder={t.cityPlaceholder}
-                  className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  placeholder={liveGpsCoords ? t.cityPlaceholder : t.useLiveLocationBtn}
+                  className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-800 font-medium focus:outline-none"
                 />
               </label>
 
@@ -2084,6 +2574,7 @@ export function PostJobForm({
                 <span className="text-xs font-semibold text-slate-700">{t.areaField}</span>
                 {pinLocalities.length > 0 && !customAreaMode ? (
                   <select
+                    disabled={!liveGpsCoords}
                     value={pinLocalities.some((l) => l.area === area) ? area : '__custom__'}
                     onChange={async (e) => {
                       const val = e.target.value;
@@ -2097,7 +2588,7 @@ export function PostJobForm({
                         await handleSelectPlaceSuggestion(chosen);
                       }
                     }}
-                    className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                    className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
                   >
                     <option value="" disabled>
                       {t.selectLocalityFromPin.replace('{pin}', pincode)}
@@ -2124,10 +2615,10 @@ export function PostJobForm({
                       className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                      {(area.trim().length >= 2 || city.trim().length >= 2) && (
+                      {liveGpsCoords && area.trim().length >= 2 && (
                         <button
                           type="button"
-                          disabled={locating}
+                          disabled={isLocating}
                           onClick={handleResolveStructuredArea}
                           className="text-[11px] font-semibold text-teal-700 hover:underline inline-flex items-center gap-1"
                         >
@@ -2150,13 +2641,14 @@ export function PostJobForm({
               </div>
             </div>
 
-            {/* Interactive Leaflet Map with GPS dot & popup */}
+            {/* Interactive Leaflet Map with GPS dot, allowed radius circle & popup */}
             <LocationPickerMap
               lat={lat}
               lng={lng}
               locationLabel={locationLabel}
               pincode={pincode}
               userGpsCoords={userGpsCoords}
+              allowedRadiusKm={postRadiusKm}
               recenterLabel={t.recenterGpsBtn}
               onChange={(nextLat, nextLng) => applyCoordinates(nextLat, nextLng, undefined, true)}
               onRecenterGps={handleUseCurrentLocation}
@@ -2178,7 +2670,7 @@ export function PostJobForm({
               )}
             </div>
 
-            {locationError && <p className="text-xs text-red-700">{locationError}</p>}
+            {locationError && <p className="text-xs font-medium text-red-700">{locationError}</p>}
           </div>
 
           {/* Description */}
@@ -2277,6 +2769,7 @@ export function PostJobForm({
         t={t}
         onClose={() => setAssistantOpen(false)}
         onApplyJobPatch={handleApplyAssistantPatch}
+        onCancelAndErase={handleUndoAssistantChanges}
       />
     </div>
   );

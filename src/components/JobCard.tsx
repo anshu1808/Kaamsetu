@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
+  Archive,
   Bookmark,
   Calendar,
   CheckCircle2,
@@ -46,6 +47,7 @@ interface JobCardProps {
   onViewDetails?: (job: JobPosting) => void;
   onRequireAuth?: (reason: string, action: GatedJobAction, job: JobPosting) => void;
   onCloseRecruitment?: (job: JobPosting) => void;
+  onArchive?: (job: JobPosting) => void;
 }
 
 function computeSourceHash(job: JobPosting): string {
@@ -73,6 +75,7 @@ export function JobCard({
   onViewDetails,
   onRequireAuth,
   onCloseRecruitment,
+  onArchive,
 }: JobCardProps) {
   const isOwner = !!currentUid && job.employerId === currentUid;
   const isSampleJob = job.id.startsWith('sample_');
@@ -277,26 +280,42 @@ export function JobCard({
           >
             {displayedTitle}
           </button>
-          {!isOwner && !isSampleJob && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!currentUid) {
-                  onRequireAuth?.(t.signInReasonSave, 'save', job);
-                } else {
-                  onToggleSave?.(job);
-                }
-              }}
-              aria-label={isSaved ? t.savedJobBtn : t.saveJobBtn}
-              className={`min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors shrink-0 ${
-                isSaved
-                  ? 'bg-teal-50 text-teal-800 border border-teal-200'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-teal-700 text-teal-700' : ''}`} />
-              <span>{isSaved ? t.savedJobBtn : t.saveJobBtn}</span>
-            </button>
+          {!isOwner && (!isSampleJob || onArchive) && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isSampleJob && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!currentUid) {
+                      onRequireAuth?.(t.signInReasonSave, 'save', job);
+                    } else {
+                      onToggleSave?.(job);
+                    }
+                  }}
+                  aria-label={isSaved ? t.savedJobBtn : t.saveJobBtn}
+                  className={`min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors shrink-0 ${
+                    isSaved
+                      ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-teal-700 text-teal-700' : ''}`} />
+                  <span>{isSaved ? t.savedJobBtn : t.saveJobBtn}</span>
+                </button>
+              )}
+              {onArchive && (
+                <button
+                  type="button"
+                  onClick={() => onArchive(job)}
+                  aria-label={t.archiveJobBtn}
+                  title={t.archiveJobBtn}
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors shrink-0"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>{t.archiveJobBtn}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Shield, Sparkles, Wand2, X } from 'lucide-react';
 import { INDIA_CITY_DIRECTORY } from '../data/indiaLocations';
@@ -92,6 +92,15 @@ export function OnboardingModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const preAssistantProfileRef = useRef<{
+    displayName: string;
+    role: UserRole;
+    phone: string;
+    city: string;
+    area: string;
+    preferredCategory: JobCategory;
+    skillsText: string;
+  } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -173,6 +182,20 @@ export function OnboardingModal({
     if (patch.preferredCategory) setPreferredCategory(patch.preferredCategory);
     if (patch.skills && patch.skills.length > 0) {
       setSkillsText(patch.skills.join(', '));
+    }
+  };
+
+  const handleCancelAndEraseAssistant = () => {
+    const snap = preAssistantProfileRef.current;
+    if (snap) {
+      setDisplayName(snap.displayName);
+      setRole(snap.role);
+      setPhone(snap.phone);
+      setCity(snap.city);
+      setArea(snap.area);
+      setPreferredCategory(snap.preferredCategory);
+      setSkillsText(snap.skillsText);
+      preAssistantProfileRef.current = null;
     }
   };
 
@@ -294,7 +317,18 @@ export function OnboardingModal({
 
         <button
           type="button"
-          onClick={() => setAssistantOpen(true)}
+          onClick={() => {
+            preAssistantProfileRef.current = {
+              displayName,
+              role,
+              phone,
+              city,
+              area,
+              preferredCategory,
+              skillsText,
+            };
+            setAssistantOpen(true);
+          }}
           className="w-full min-h-[44px] mb-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
         >
           <Sparkles className="w-4 h-4 text-teal-400 shrink-0" />
@@ -352,7 +386,7 @@ export function OnboardingModal({
                 />
                 <button
                   type="button"
-                  disabled={aiBusy || aiDescText.trim().length < 4}
+                  disabled={aiBusy || aiDescText.trim().length < 2}
                   onClick={handleAiExtractProfile}
                   className="min-h-[44px] flex-1 px-3 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg transition-colors"
                 >
@@ -581,6 +615,7 @@ export function OnboardingModal({
         t={t}
         onClose={() => setAssistantOpen(false)}
         onApplyProfilePatch={handleApplyAssistantPatch}
+        onCancelAndErase={handleCancelAndEraseAssistant}
       />
     </div>
   );

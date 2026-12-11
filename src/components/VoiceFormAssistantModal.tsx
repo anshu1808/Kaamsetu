@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Eraser,
   Loader2,
   Send,
   Sparkles,
@@ -34,6 +35,7 @@ interface VoiceFormAssistantModalProps {
   onClose: () => void;
   onApplyJobPatch?: (patch: AssistantJobPatch) => void;
   onApplyProfilePatch?: (patch: AssistantProfilePatch) => void;
+  onCancelAndErase?: () => void;
 }
 
 export function VoiceFormAssistantModal({
@@ -45,6 +47,7 @@ export function VoiceFormAssistantModal({
   onClose,
   onApplyJobPatch,
   onApplyProfilePatch,
+  onCancelAndErase,
 }: VoiceFormAssistantModalProps) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [input, setInput] = useState('');
@@ -117,11 +120,14 @@ export function VoiceFormAssistantModal({
         })),
       });
 
-      if (mode === 'job_post' && res.jobPatch) {
+      // Live incremental sync: apply extracted fields immediately into form boxes on each turn
+      if (mode === 'job_post' && res.jobPatch && Object.keys(res.jobPatch).length > 0) {
         setMergedJobPatch((prev) => ({ ...prev, ...res.jobPatch }));
+        onApplyJobPatch?.(res.jobPatch);
       }
-      if (mode === 'profile' && res.profilePatch) {
+      if (mode === 'profile' && res.profilePatch && Object.keys(res.profilePatch).length > 0) {
         setMergedProfilePatch((prev) => ({ ...prev, ...res.profilePatch }));
+        onApplyProfilePatch?.(res.profilePatch);
       }
 
       setMissingFields(res.missingFields || []);
@@ -144,14 +150,17 @@ export function VoiceFormAssistantModal({
     }
   };
 
-  const handleApplyAndClose = () => {
+  const handleDoneAndClose = () => {
     stopSpeechPlayback();
-    if (mode === 'job_post' && onApplyJobPatch) {
-      onApplyJobPatch(mergedJobPatch);
-    }
-    if (mode === 'profile' && onApplyProfilePatch) {
-      onApplyProfilePatch(mergedProfilePatch);
-    }
+    onClose();
+  };
+
+  const handleCancelAndErase = () => {
+    stopSpeechPlayback();
+    onCancelAndErase?.();
+    setMergedJobPatch({});
+    setMergedProfilePatch({});
+    setTurns([]);
     onClose();
   };
 
@@ -167,10 +176,7 @@ export function VoiceFormAssistantModal({
 
   return (
     <div
-      onClick={() => {
-        stopSpeechPlayback();
-        onClose();
-      }}
+      onClick={handleDoneAndClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
@@ -213,10 +219,7 @@ export function VoiceFormAssistantModal({
             </button>
             <button
               type="button"
-              onClick={() => {
-                stopSpeechPlayback();
-                onClose();
-              }}
+              onClick={handleDoneAndClose}
               aria-label={t.closeBtn}
               className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800"
             >
@@ -275,11 +278,11 @@ export function VoiceFormAssistantModal({
           )}
 
           {hasCollectedAnyField && (
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+            <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-900 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0" />
-                  <span>{isComplete ? t.assistantCompleteMsg : t.assistantApplyFormBtn}</span>
+                  <span>{isComplete ? t.assistantCompleteMsg : t.assistantLiveSyncedNote}</span>
                 </span>
               </div>
 
@@ -290,6 +293,11 @@ export function VoiceFormAssistantModal({
                   {mergedJobPatch.wageAmount && (
                     <div className="font-mono-num">
                       • ₹{mergedJobPatch.wageAmount} ({mergedJobPatch.wageType || 'daily'})
+                    </div>
+                  )}
+                  {mergedJobPatch.numberOfDays && mergedJobPatch.numberOfDays > 1 && (
+                    <div className="font-mono-num">
+                      • {mergedJobPatch.numberOfDays} {t.daysCountSuffix}
                     </div>
                   )}
                   {mergedJobPatch.workersNeeded && (
@@ -339,7 +347,7 @@ export function VoiceFormAssistantModal({
           )}
         </div>
 
-        {/* Input & Apply Controls */}
+        {/* Input & Cancel/Done Controls */}
         <div className="p-4 border-t border-slate-200 bg-white space-y-3">
           <form
             onSubmit={(e) => {
@@ -374,14 +382,24 @@ export function VoiceFormAssistantModal({
             </button>
           </form>
 
-          {hasCollectedAnyField && (
-            <div className="flex items-center justify-end gap-2">
+          {(hasCollectedAnyField || turns.length > 0) && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+              {onCancelAndErase && hasCollectedAnyField && (
+                <button
+                  type="button"
+                  onClick={handleCancelAndErase}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-colors"
+                >
+                  <Eraser className="w-4 h-4 shrink-0" />
+                  <span>{t.assistantCancelEraseBtn}</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleApplyAndClose}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors"
+                onClick={handleDoneAndClose}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors"
               >
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{t.assistantApplyFormBtn}</span>
               </button>
             </div>

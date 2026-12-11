@@ -517,6 +517,77 @@
       },
       "required": ["jobId", "createdAt"]
     },
+    "ArchivedJob": {
+      "title": "ArchivedJob",
+      "description": "Job removed/archived from the active Work Board by a worker so they can review or restore it later.",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["shop_helper", "loading", "delivery", "cleaning", "festival_staff", "sales", "packaging", "kitchen", "security", "other"]
+        },
+        "wageAmount": {
+          "type": "number"
+        },
+        "wageType": {
+          "type": "string",
+          "enum": ["daily", "hourly", "monthly", "festival"]
+        },
+        "workDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "locationLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "jobId",
+        "title",
+        "shopName",
+        "category",
+        "wageAmount",
+        "wageType",
+        "workDate",
+        "city",
+        "area",
+        "createdAt"
+      ]
+    },
     "DailyJobRateLimit": {
       "title": "DailyJobRateLimit",
       "description": "Per-user 24-hour job posting counter enforcing max 5 open jobs per user per day.",
@@ -555,6 +626,10 @@
     "/users/{userId}/savedJobs/{jobId}": {
       "schema": { "$ref": "#/entities/SavedJob" },
       "description": "Owner-only bookmarked job IDs."
+    },
+    "/users/{userId}/archivedJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/ArchivedJob" },
+      "description": "Owner-only archived/removed jobs that a worker can review or restore."
     },
     "/users/{userId}/rateLimits/jobPosts": {
       "schema": { "$ref": "#/entities/DailyJobRateLimit" },

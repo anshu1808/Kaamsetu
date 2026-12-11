@@ -9,6 +9,7 @@ interface LocationPickerMapProps {
   locationLabel?: string;
   pincode?: string;
   userGpsCoords?: { lat: number; lng: number } | null;
+  allowedRadiusKm?: number;
   recenterLabel?: string;
   onChange: (lat: number, lng: number) => void;
   onRecenterGps?: () => void;
@@ -51,6 +52,7 @@ export function LocationPickerMap({
   locationLabel,
   pincode,
   userGpsCoords,
+  allowedRadiusKm = 30,
   recenterLabel = 'Center on GPS',
   onChange,
   onRecenterGps,
@@ -204,23 +206,26 @@ export function LocationPickerMap({
       gpsMarkerRef.current.setLatLng(gpsPos);
     }
 
+    const circleRadiusMeters = Math.max(500, Math.min(50000, allowedRadiusKm * 1000));
     if (!gpsCircleRef.current) {
       gpsCircleRef.current = L.circle(gpsPos, {
-        radius: 180,
+        radius: circleRadiusMeters,
         color: '#2563eb',
-        weight: 1,
+        weight: 1.5,
+        dashArray: '5 5',
         fillColor: '#3b82f6',
-        fillOpacity: 0.12,
+        fillOpacity: 0.08,
         interactive: false,
       }).addTo(map);
     } else {
       gpsCircleRef.current.setLatLng(gpsPos);
+      gpsCircleRef.current.setRadius(circleRadiusMeters);
     }
 
     if (lat === null || lng === null) {
-      map.setView(gpsPos, 14, { animate: true });
+      map.setView(gpsPos, 13, { animate: true });
     }
-  }, [userGpsCoords, lat, lng]);
+  }, [userGpsCoords, allowedRadiusKm, lat, lng]);
 
   return (
     <div className="relative w-full h-64 sm:h-72 rounded-xl overflow-hidden border border-slate-300 z-0 bg-slate-100">

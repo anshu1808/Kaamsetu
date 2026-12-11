@@ -138,6 +138,28 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidArchivedJob(data, jobId) {
+      return data.keys().hasAll([
+          'jobId', 'title', 'shopName', 'category', 'wageAmount',
+          'wageType', 'workDate', 'city', 'area', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'jobId', 'title', 'shopName', 'category', 'wageAmount',
+          'wageType', 'workDate', 'city', 'area', 'locationLabel', 'createdAt'
+        ])
+        && data.jobId is string && data.jobId == jobId && isValidId(data.jobId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && data.category in ['shop_helper', 'loading', 'delivery', 'cleaning', 'festival_staff', 'sales', 'packaging', 'kitchen', 'security', 'other']
+        && data.wageAmount is number && data.wageAmount > 0 && data.wageAmount <= 500000
+        && data.wageType in ['daily', 'hourly', 'monthly', 'festival']
+        && data.workDate is string && data.workDate.size() == 10 && data.workDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 60
+        && data.area is string && data.area.size() >= 1 && data.area.size() <= 80
+        && (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 160))
+        && data.createdAt is timestamp;
+    }
+
     function isValidJobRateLimit(data, userId) {
       return data.keys().hasAll(['uid', 'windowStart', 'count', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'windowStart', 'count', 'updatedAt'])
@@ -290,6 +312,23 @@ service cloud.firestore {
           && isValidId(userId)
           && isValidId(jobId)
           && isValidSavedJob(incoming(), jobId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/jobs/$(jobId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(jobId);
+      }
+
+      match /archivedJobs/{jobId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(jobId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(jobId)
+          && isValidArchivedJob(incoming(), jobId)
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/jobs/$(jobId));
 

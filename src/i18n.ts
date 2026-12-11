@@ -306,6 +306,28 @@ export interface TranslationDict {
   jobNotOpenForDecision: string;
   partialCancelRetryMsg: string;
   retryCancelBtn: string;
+  micBrowserFallbackHint: string;
+  assistantLiveSyncedNote: string;
+  assistantCancelEraseBtn: string;
+  archiveJobBtn: string;
+  archivedJobsBtn: string;
+  archivedJobsTitle: string;
+  archivedJobsEmpty: string;
+  restoreJobBtn: string;
+  jobArchivedToast: string;
+  undoBtn: string;
+  clearArchiveBtn: string;
+  liveLocationRequiredBoardTitle: string;
+  liveLocationRequiredBoardSub: string;
+  gpsDeniedStrictMsg: string;
+  gpsUnavailableStrictMsg: string;
+  retryLiveLocationBtn: string;
+  liveLocationActiveBadge: string;
+  postingRangeLabel: string;
+  liveLocationPostRequiredErr: string;
+  postLocationOutOfRangeErr: string;
+  verifiedLiveCityBadge: string;
+  withinMaxKmHint: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -482,8 +504,8 @@ const en: TranslationDict = {
   locationNotSet: 'Location not set',
   manualAreaFallback: 'Enter your area or city to see nearby work',
   setAreaBtn: 'Set Area',
-  gpsDeniedMsg: 'Location permission was denied. Enter your area below or tap Show all.',
-  gpsUnavailableMsg: 'Could not read GPS location. Enter your area below or tap Show all.',
+  gpsDeniedMsg: 'Location permission was denied. Enable live GPS in your browser settings to continue.',
+  gpsUnavailableMsg: 'Could not read live GPS location right now. Check GPS / location services and try again.',
   noWorkWithinRadius: 'No open work within {radius} km.',
   widenRadiusBtn: 'Try {nextRadius} km',
   signedOutBannerTitle: 'Create a free account to apply',
@@ -615,6 +637,33 @@ const en: TranslationDict = {
   jobNotOpenForDecision: 'Job is no longer open for applications.',
   partialCancelRetryMsg: 'Some applications could not be cancelled yet. Tap retry to finish.',
   retryCancelBtn: 'Retry cancellation',
+  micBrowserFallbackHint: 'Switching mic to browser voice recognition for your next tap.',
+  assistantLiveSyncedNote: 'Details auto-filled into boxes below. Add more details or tap Done.',
+  assistantCancelEraseBtn: 'Cancel & Erase Added',
+  archiveJobBtn: 'Archive',
+  archivedJobsBtn: 'Archived',
+  archivedJobsTitle: 'Archived Work (Removed by You)',
+  archivedJobsEmpty: 'No archived work yet. Tap Archive on any job card to hide and review it here later.',
+  restoreJobBtn: 'Restore to Board',
+  jobArchivedToast: '"{title}" moved to Archived.',
+  undoBtn: 'Undo',
+  clearArchiveBtn: 'Clear Archive',
+  liveLocationRequiredBoardTitle: 'Turn on live location to see nearby jobs',
+  liveLocationRequiredBoardSub:
+    'KaamSetu shows only verified local work within 5 to 50 km of your current GPS location. Allow live location access to browse jobs or open job details.',
+  gpsDeniedStrictMsg:
+    'Live location access is blocked. Allow location permission in your browser site settings and tap Retry Live Location.',
+  gpsUnavailableStrictMsg:
+    'Could not read your live GPS location. Please turn on device location / GPS and try again.',
+  retryLiveLocationBtn: 'Retry Live Location',
+  liveLocationActiveBadge: 'Live GPS Verified',
+  postingRangeLabel: 'Posting range around live GPS',
+  liveLocationPostRequiredErr:
+    'Turn on your live GPS location first. Jobs can only be posted within 5–50 km of your live location.',
+  postLocationOutOfRangeErr:
+    'That place is {dist} km away, outside your {km} km live location limit. Pick a spot within {km} km.',
+  verifiedLiveCityBadge: 'Live GPS city',
+  withinMaxKmHint: 'Max 50 km',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -811,8 +860,8 @@ const hi: TranslationDict = {
   locationNotSet: 'स्थान दर्ज नहीं है',
   manualAreaFallback: 'पास का काम देखने के लिए अपना इलाका या शहर लिखें',
   setAreaBtn: 'इलाका सेट करें',
-  gpsDeniedMsg: 'लोकेशन की अनुमति नहीं मिली। नीचे अपना इलाका लिखें या "सभी दिखाएं" चुनें।',
-  gpsUnavailableMsg: 'GPS लोकेशन नहीं मिल सकी। नीचे अपना इलाका लिखें या "सभी दिखाएं" चुनें।',
+  gpsDeniedMsg: 'लोकेशन की अनुमति नहीं मिली। जारी रखने के लिए ब्राउज़र सेटिंग में लाइव GPS चालू करें।',
+  gpsUnavailableMsg: 'GPS लोकेशन नहीं मिल सकी। कृपया मोबाइल/ब्राउज़र लोकेशन चालू करके फिर कोशिश करें।',
   noWorkWithinRadius: '{radius} किमी के अंदर कोई खुला काम नहीं मिला।',
   widenRadiusBtn: '{nextRadius} किमी में देखें',
   signedOutBannerTitle: 'आवेदन करने के लिए मुफ्त खाता बनाएं',
@@ -944,6 +993,33 @@ const hi: TranslationDict = {
   jobNotOpenForDecision: 'यह काम अब आवेदनों के लिए खुला नहीं है।',
   partialCancelRetryMsg: 'कुछ आवेदन अभी रद्द नहीं हो पाए। पूरा करने के लिए फिर से कोशिश करें।',
   retryCancelBtn: 'रद्द करना फिर से आज़माएँ',
+  micBrowserFallbackHint: 'अगली बार दबाने पर ब्राउज़र की वॉइस पहचान का उपयोग होगा।',
+  assistantLiveSyncedNote: 'जानकारी अपने आप नीचे फॉर्म में भर दी गई है। और जोड़ें या पूरा होने पर दबाएं।',
+  assistantCancelEraseBtn: 'रद्द करें और जोड़ा हुआ मिटाएं',
+  archiveJobBtn: 'आर्काइव',
+  archivedJobsBtn: 'आर्काइव',
+  archivedJobsTitle: 'आर्काइव किए गए काम (आपके द्वारा हटाए गए)',
+  archivedJobsEmpty: 'अभी कोई काम आर्काइव नहीं है। किसी काम को छुपाने और बाद में देखने के लिए आर्काइव दबाएं।',
+  restoreJobBtn: 'बोर्ड पर वापस लाएं',
+  jobArchivedToast: '"{title}" आर्काइव में भेजा गया।',
+  undoBtn: 'वापस लाएं',
+  clearArchiveBtn: 'आर्काइव साफ करें',
+  liveLocationRequiredBoardTitle: 'पास के काम देखने के लिए लाइव लोकेशन चालू करें',
+  liveLocationRequiredBoardSub:
+    'कामसेतु केवल आपकी वर्तमान GPS लोकेशन के 5 से 50 किमी के अंदर के स्थानीय काम दिखाता है। काम या पूरी जानकारी देखने के लिए लाइव लोकेशन की अनुमति दें।',
+  gpsDeniedStrictMsg:
+    'लाइव लोकेशन की अनुमति बंद है। ब्राउज़र की साइट सेटिंग में लोकेशन चालू करें और "फिर कोशिश करें" दबाएं।',
+  gpsUnavailableStrictMsg:
+    'आपकी लाइव GPS लोकेशन नहीं मिल सकी। कृपया डिवाइस की लोकेशन / GPS चालू करके फिर प्रयास करें।',
+  retryLiveLocationBtn: 'लाइव लोकेशन फिर से आज़माएँ',
+  liveLocationActiveBadge: 'लाइव GPS सत्यापित',
+  postingRangeLabel: 'लाइव GPS से काम डालने की दूरी',
+  liveLocationPostRequiredErr:
+    'पहले अपनी लाइव GPS लोकेशन चालू करें। आप केवल अपनी लाइव लोकेशन के 5–50 किमी के अंदर ही काम डाल सकते हैं।',
+  postLocationOutOfRangeErr:
+    'यह जगह {dist} किमी दूर है, जो आपकी {km} किमी की लाइव लोकेशन सीमा से बाहर है। कृपया {km} किमी के अंदर की जगह चुनें।',
+  verifiedLiveCityBadge: 'लाइव GPS शहर',
+  withinMaxKmHint: 'अधिकतम 50 किमी',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -1039,8 +1115,8 @@ const mr: TranslationDict = {
   locationNotSet: 'ठिकाण दिलेले नाही',
   manualAreaFallback: 'जवळचे काम पाहण्यासाठी तुमचा भाग किंवा शहर लिहा',
   setAreaBtn: 'भाग निवडा',
-  gpsDeniedMsg: 'लोकेशन परवानगी नाकारली आहे. खाली भाग लिहा किंवा सर्व दाखवा निवडा.',
-  gpsUnavailableMsg: 'GPS लोकेशन मिळाले नाही. खाली भाग लिहा किंवा सर्व दाखवा निवडा.',
+  gpsDeniedMsg: 'लोकेशन परवानगी नाकारली आहे. पुढे जाण्यासाठी ब्राउझर सेटिंग्जमध्ये थेट GPS सुरू करा.',
+  gpsUnavailableMsg: 'GPS लोकेशन मिळाले नाही. कृपया डिव्हाइस लोकेशन सुरू करून पुन्हा प्रयत्न करा.',
   noWorkWithinRadius: '{radius} किमी मध्ये कोणतेही काम सापडले नाही.',
   widenRadiusBtn: '{nextRadius} किमी पहा',
   signedOutBannerTitle: 'अर्ज करण्यासाठी मोफत खाते तयार करा',
@@ -1172,6 +1248,33 @@ const mr: TranslationDict = {
   jobNotOpenForDecision: 'हे काम आता अर्जांसाठी खुले नाही.',
   partialCancelRetryMsg: 'काही अर्ज अजून रद्द झाले नाहीत. पूर्ण करण्यासाठी पुन्हा प्रयत्न करा.',
   retryCancelBtn: 'पुन्हा रद्द करण्याचा प्रयत्न करा',
+  micBrowserFallbackHint: 'पुढच्या टॅपसाठी ब्राउझरची व्हॉइस ओळख वापरली जाईल.',
+  assistantLiveSyncedNote: 'माहिती खालील बॉक्समध्ये आपोआप भरली आहे. आणखी तपशील जोडा किंवा पूर्ण दाबा.',
+  assistantCancelEraseBtn: 'रद्द करा आणि जोडलेले पुसा',
+  archiveJobBtn: 'संग्रहित करा',
+  archivedJobsBtn: 'संग्रहित',
+  archivedJobsTitle: 'संग्रहित कामे (तुम्ही काढलेली)',
+  archivedJobsEmpty: 'अजून कोणतेही काम संग्रहित नाही. लपवण्यासाठी व नंतर तपासण्यासाठी कार्डवर संग्रहित दाबा.',
+  restoreJobBtn: 'पुन्हा यादीत आणा',
+  jobArchivedToast: '"{title}" संग्रहित यादीत हलवले.',
+  undoBtn: 'मागे घ्या',
+  clearArchiveBtn: 'संग्रह रिकामा करा',
+  liveLocationRequiredBoardTitle: 'जवळचे काम पाहण्यासाठी थेट लोकेशन सुरू करा',
+  liveLocationRequiredBoardSub:
+    'कामसेतू फक्त तुमच्या सध्याच्या GPS ठिकाणापासून 5 ते 50 किमी मधील स्थानिक कामे दाखवतो. कामे किंवा तपशील पाहण्यासाठी थेट लोकेशनची परवानगी द्या.',
+  gpsDeniedStrictMsg:
+    'थेट लोकेशन परवानगी बंद आहे. ब्राउझर सेटिंग्जमध्ये लोकेशन परवानगी द्या आणि पुन्हा प्रयत्न करा.',
+  gpsUnavailableStrictMsg:
+    'तुमचे थेट GPS ठिकाण वाचता आले नाही. कृपया डिव्हाइस लोकेशन / GPS सुरू करून पुन्हा प्रयत्न करा.',
+  retryLiveLocationBtn: 'थेट लोकेशन पुन्हा तपासा',
+  liveLocationActiveBadge: 'थेट GPS प्रमाणित',
+  postingRangeLabel: 'थेट GPS पासून काम टाकण्याची मर्यादा',
+  liveLocationPostRequiredErr:
+    'आधी तुमचे थेट GPS लोकेशन सुरू करा. तुम्ही फक्त तुमच्या थेट ठिकाणाच्या 5–50 किमी आतच काम टाकू शकता.',
+  postLocationOutOfRangeErr:
+    'हे ठिकाण {dist} किमी दूर आहे, जे तुमच्या {km} किमी थेट लोकेशन मर्यादेबाहेर आहे. कृपया {km} किमी आतले ठिकाण निवडा.',
+  verifiedLiveCityBadge: 'थेट GPS शहर',
+  withinMaxKmHint: 'कमाल 50 किमी',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -1267,8 +1370,8 @@ const bn: TranslationDict = {
   locationNotSet: 'অবস্থান দেওয়া নেই',
   manualAreaFallback: 'কাছের কাজ দেখতে আপনার এলাকা বা শহর লিখুন',
   setAreaBtn: 'এলাকা সেট করুন',
-  gpsDeniedMsg: 'লোকেশন অনুমতি দেওয়া হয়নি। নিচে এলাকা লিখুন বা সব দেখুন চাপুন।',
-  gpsUnavailableMsg: 'GPS লোকেশন পাওয়া যায়নি। নিচে এলাকা লিখুন বা সব দেখুন চাপুন।',
+  gpsDeniedMsg: 'লোকেশন অনুমতি দেওয়া হয়নি। এগিয়ে যেতে ব্রাউজার সেটিংস থেকে লাইভ GPS চালু করুন।',
+  gpsUnavailableMsg: 'GPS লোকেশন পাওয়া যায়নি। ডিভাইসের লোকেশন চালু করে আবার চেষ্টা করুন।',
   noWorkWithinRadius: '{radius} কিমির মধ্যে কোনো খোলা কাজ পাওয়া যায়নি।',
   widenRadiusBtn: '{nextRadius} কিমি দেখুন',
   signedOutBannerTitle: 'আবেদন করতে একটি ফ্রি অ্যাকাউন্ট তৈরি করুন',
@@ -1400,6 +1503,33 @@ const bn: TranslationDict = {
   jobNotOpenForDecision: 'এই কাজটি আর আবেদনের জন্য খোলা নেই।',
   partialCancelRetryMsg: 'কিছু আবেদন এখনও বাতিল হয়নি। সম্পূর্ণ করতে আবার চেষ্টা করুন।',
   retryCancelBtn: 'বাতিল করা আবার চেষ্টা করুন',
+  micBrowserFallbackHint: 'পরের বার চাপলে ব্রাউজারের ভয়েস শনাক্তকরণ ব্যবহার হবে।',
+  assistantLiveSyncedNote: 'তথ্য নিজে থেকেই ফর্মের ঘরে বসে গেছে। আরও তথ্য দিন বা শেষ হলে চাপুন।',
+  assistantCancelEraseBtn: 'বাতিল করুন ও যোগ করা মুছুন',
+  archiveJobBtn: 'আর্কাইভ',
+  archivedJobsBtn: 'আর্কাইভ',
+  archivedJobsTitle: 'আর্কাইভ করা কাজ (আপনার সরানো)',
+  archivedJobsEmpty: 'এখনও কোনো কাজ আর্কাইভ করা হয়নি। সরাতে ও পরে দেখতে যেকোনো কার্ডে আর্কাইভ চাপুন।',
+  restoreJobBtn: 'বোর্ডে ফিরিয়ে আনুন',
+  jobArchivedToast: '"{title}" আর্কাইভে সরানো হয়েছে।',
+  undoBtn: 'ফিরিয়ে আনুন',
+  clearArchiveBtn: 'আর্কাইভ খালি করুন',
+  liveLocationRequiredBoardTitle: 'কাছের কাজ দেখতে লাইভ লোকেশন চালু করুন',
+  liveLocationRequiredBoardSub:
+    'কামসেতু শুধুমাত্র আপনার বর্তমান GPS অবস্থানের 5 থেকে 50 কিমির মধ্যে থাকা স্থানীয় কাজগুলো দেখায়। কাজ বা বিস্তারিত দেখতে লাইভ লোকেশনের অনুমতি দিন।',
+  gpsDeniedStrictMsg:
+    'লাইভ লোকেশনের অনুমতি বন্ধ আছে। ব্রাউজার সেটিংস থেকে লোকেশনের অনুমতি দিন এবং আবার চেষ্টা করুন।',
+  gpsUnavailableStrictMsg:
+    'আপনার লাইভ GPS অবস্থান পাওয়া যায়নি। অনুগ্রহ করে ডিভাইসের লোকেশন / GPS চালু করে আবার চেষ্টা করুন।',
+  retryLiveLocationBtn: 'আবার লাইভ লোকেশন চেষ্টা করুন',
+  liveLocationActiveBadge: 'লাইভ GPS যাচাইকৃত',
+  postingRangeLabel: 'লাইভ GPS থেকে কাজ দেওয়ার পরিসীমা',
+  liveLocationPostRequiredErr:
+    'প্রথমে আপনার লাইভ GPS লোকেশন চালু করুন। শুধুমাত্র আপনার লাইভ অবস্থানের 5–50 কিমির মধ্যেই কাজ পোস্ট করা যাবে।',
+  postLocationOutOfRangeErr:
+    'এই জায়গাটি {dist} কিমি দূরে, যা আপনার {km} কিমি লাইভ লোকেশন সীমার বাইরে। {km} কিমির মধ্যে একটি জায়গা বেছে নিন।',
+  verifiedLiveCityBadge: 'লাইভ GPS শহর',
+  withinMaxKmHint: 'সর্বোচ্চ 50 কিমি',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -1495,8 +1625,8 @@ const ta: TranslationDict = {
   locationNotSet: 'இடம் அமைக்கப்படவில்லை',
   manualAreaFallback: 'அருகிலுள்ள வேலைகளைப் பார்க்க உங்கள் பகுதியை உள்ளிடவும்',
   setAreaBtn: 'பகுதியை அமை',
-  gpsDeniedMsg: 'இட அனுமதி மறுக்கப்பட்டது. கீழே பகுதியை உள்ளிடவும் அல்லது அனைத்தும் காட்டு என்பதைத் தட்டவும்.',
-  gpsUnavailableMsg: 'GPS இடத்தைப் பெற முடியவில்லை. கீழே பகுதியை உள்ளிடவும் அல்லது அனைத்தும் காட்டு என்பதைத் தட்டவும்.',
+  gpsDeniedMsg: 'இட அனுமதி மறுக்கப்பட்டது. தொடர உங்கள் உலாவி அமைப்புகளில் நேரலை GPS ஐ இயக்கவும்.',
+  gpsUnavailableMsg: 'GPS இடத்தைப் பெற முடியவில்லை. சாதன இட சேவையை இயக்கி மீண்டும் முயற்சிக்கவும்.',
   noWorkWithinRadius: '{radius} கி.மீ சுற்றளவில் வேலை எதுவும் இல்லை.',
   widenRadiusBtn: '{nextRadius} கி.மீ முயற்சி',
   signedOutBannerTitle: 'விண்ணப்பிக்க இலவச கணக்கைத் தொடங்குங்கள்',
@@ -1628,6 +1758,33 @@ const ta: TranslationDict = {
   jobNotOpenForDecision: 'இந்த வேலை இனி விண்ணப்பங்களுக்குத் திறந்திருக்காது.',
   partialCancelRetryMsg: 'சில விண்ணப்பங்கள் இன்னும் ரத்து செய்யப்படவில்லை. முடிக்க மீண்டும் முயற்சிக்கவும்.',
   retryCancelBtn: 'ரத்து செய்வதை மீண்டும் முயற்சிக்கவும்',
+  micBrowserFallbackHint: 'அடுத்த முறை தட்டும்போது உலாவியின் குரல் அறிதல் பயன்படுத்தப்படும்.',
+  assistantLiveSyncedNote: 'விவரங்கள் படிவப் பெட்டிகளில் தானாக நிரப்பப்பட்டன. மேலும் சேர்க்கவும் அல்லது முடிக்கவும்.',
+  assistantCancelEraseBtn: 'ரத்து செய்து சேர்த்ததை அழி',
+  archiveJobBtn: 'காப்பகம்',
+  archivedJobsBtn: 'காப்பகம்',
+  archivedJobsTitle: 'காப்பகப்படுத்திய வேலைகள் (நீங்கள் நீக்கியவை)',
+  archivedJobsEmpty: 'இன்னும் காப்பகப்படுத்திய வேலைகள் இல்லை. மறைத்துப் பின்னர் பார்க்க காப்பகம் என்பதைத் தட்டவும்.',
+  restoreJobBtn: 'மீண்டும் பட்டியலில் சேர்',
+  jobArchivedToast: '"{title}" காப்பகத்திற்கு நகர்த்தப்பட்டது.',
+  undoBtn: 'திரும்பப் பெறு',
+  clearArchiveBtn: 'காப்பகத்தை அழி',
+  liveLocationRequiredBoardTitle: 'அருகிலுள்ள வேலைகளைப் பார்க்க நேரலை இடத்தை இயக்கவும்',
+  liveLocationRequiredBoardSub:
+    'உங்கள் தற்போதைய GPS இடத்திலிருந்து 5 முதல் 50 கி.மீக்குள் உள்ள உள்ளூர் வேலைகளை மட்டுமே காம்சேது காட்டுகிறது. வேலைகள் அல்லது விவரங்களைப் பார்க்க நேரலை இட அனுமதியை வழங்கவும்.',
+  gpsDeniedStrictMsg:
+    'நேரலை இட அனுமதி தடுக்கப்பட்டுள்ளது. உங்கள் உலாவி தள அமைப்புகளில் இட அனுமதியை இயக்கி மீண்டும் முயற்சிக்கவும்.',
+  gpsUnavailableStrictMsg:
+    'உங்கள் நேரலை GPS இடத்தைப் பெற முடியவில்லை. சாதனத்தின் இடம் / GPS ஐ இயக்கி மீண்டும் முயற்சிக்கவும்.',
+  retryLiveLocationBtn: 'நேரலை இடத்தை மீண்டும் முயற்சிக்கவும்',
+  liveLocationActiveBadge: 'நேரலை GPS சரிபார்க்கப்பட்டது',
+  postingRangeLabel: 'நேரலை GPS சுற்றளவு வரம்பு',
+  liveLocationPostRequiredErr:
+    'முதலில் உங்கள் நேரலை GPS இடத்தை இயக்கவும். உங்கள் நேரலை இடத்திலிருந்து 5–50 கி.மீக்குள் மட்டுமே வேலைகளைப் பதிவிட முடியும்.',
+  postLocationOutOfRangeErr:
+    'இந்த இடம் {dist} கி.மீ தொலைவில் உள்ளது; இது உங்கள் {km} கி.மீ நேரலை இட வரம்பிற்கு வெளியே உள்ளது. {km} கி.மீக்குள் உள்ள இடத்தைத் தேர்ந்தெடுக்கவும்.',
+  verifiedLiveCityBadge: 'நேரலை GPS நகரம்',
+  withinMaxKmHint: 'அதிகபட்சம் 50 கி.மீ',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',

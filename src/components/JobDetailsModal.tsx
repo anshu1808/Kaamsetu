@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import {
+  Archive,
   Bookmark,
   Calendar,
   CheckCircle2,
@@ -41,6 +42,7 @@ interface JobDetailsModalProps {
   onToggleSave: (job: JobPosting) => void;
   onRequireAuth: (reason: string, action: GatedJobAction, job: JobPosting) => void;
   onCloseRecruitment?: (job: JobPosting) => void;
+  onArchive?: (job: JobPosting) => void;
 }
 
 export function JobDetailsModal({
@@ -60,6 +62,7 @@ export function JobDetailsModal({
   onToggleSave,
   onRequireAuth,
   onCloseRecruitment,
+  onArchive,
 }: JobDetailsModalProps) {
   const [phone, setPhone] = useState<string | null>(null);
   const [loadingPhone, setLoadingPhone] = useState(false);
@@ -395,6 +398,20 @@ export function JobDetailsModal({
             >
               <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-teal-700 text-teal-700' : ''}`} />
               <span>{isSaved ? t.savedJobBtn : t.saveJobBtn}</span>
+            </button>
+          )}
+
+          {!isOwner && onArchive && (
+            <button
+              type="button"
+              onClick={() => {
+                onArchive(job);
+                onClose();
+              }}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors"
+            >
+              <Archive className="w-4 h-4 shrink-0" />
+              <span>{t.archiveJobBtn}</span>
             </button>
           )}
 

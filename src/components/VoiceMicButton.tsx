@@ -53,6 +53,10 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+import { stopSpeechPlayback } from '../utils/speechPlayer';
+
+let serverTranscribeDisabled = false;
+
 export function VoiceMicButton({
   language,
   t,
@@ -97,7 +101,65 @@ export function VoiceMicButton({
     };
   }, []);
 
-  const startMediaRecorderFallback = async (): Promise<boolean> => {
+  const getSpeechRecognitionCtor = (): SpeechRecognitionCtor | undefined => {
+    if (typeof window === 'undefined') return undefined;
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    return win.SpeechRecognition || win.webkitSpeechRecognition;
+  };
+
+  const startBrowserSpeechRecognition = (): boolean => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return false;
+
+    try {
+      const rec = new Ctor();
+      const speechLang =
+        LANGUAGES.find((l) => l.code === language)?.speechLang || 'en-IN';
+      rec.lang = speechLang;
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      rec.onresult = (event: SpeechRecognitionEventLike) => {
+        const first = event.results?.[0]?.[0]?.transcript || '';
+        if (first.trim()) {
+          onTranscript(first.trim());
+        }
+        setListening(false);
+      };
+
+      rec.onerror = (errEvent: SpeechRecognitionErrorEventLike) => {
+        setListening(false);
+        const code = errEvent?.error || '';
+        if (
+          code === 'not-allowed' ||
+          code === 'service-not-allowed' ||
+          code === 'audio-capture' ||
+          code === 'network'
+        ) {
+          onUnsupported?.(t.micBlockedTestingHint);
+        } else if (code !== 'aborted') {
+          onUnsupported?.(t.aiSpeechUnsupported);
+        }
+      };
+
+      rec.onend = () => {
+        setListening(false);
+      };
+
+      recognitionRef.current = rec;
+      setListening(true);
+      rec.start();
+      return true;
+    } catch {
+      setListening(false);
+      return false;
+    }
+  };
+
+  const startMediaRecorder = async (): Promise<boolean> => {
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia ||
@@ -132,6 +194,7 @@ export function VoiceMicButton({
         setListening(false);
 
         if (audioBlob.size < 200) {
+          onUnsupported?.(t.aiSpeechUnsupported);
           return;
         }
 
@@ -145,9 +208,28 @@ export function VoiceMicButton({
           });
           if (res.text?.trim()) {
             onTranscript(res.text.trim());
+          } else {
+            onUnsupported?.(t.aiSpeechUnsupported);
           }
         } catch (err: unknown) {
-          onUnsupported?.(err instanceof Error ? err.message : t.micBlockedTestingHint);
+          const errMsg = err instanceof Error ? err.message : t.micBlockedTestingHint;
+          const lower = errMsg.toLowerCase();
+          const hasBrowserRec = Boolean(getSpeechRecognitionCtor());
+          if (
+            hasBrowserRec &&
+            (lower.includes('credit') ||
+              lower.includes('api key') ||
+              lower.includes('502') ||
+              lower.includes('503') ||
+              lower.includes('402') ||
+              lower.includes('403') ||
+              lower.includes('quota'))
+          ) {
+            serverTranscribeDisabled = true;
+            onUnsupported?.(`${errMsg} — ${t.micBrowserFallbackHint}`);
+          } else {
+            onUnsupported?.(errMsg);
+          }
         } finally {
           setTranscribing(false);
         }
@@ -155,7 +237,7 @@ export function VoiceMicButton({
 
       recorderRef.current = recorder;
       setListening(true);
-      recorder.start();
+      recorder.start(250);
       // Auto-stop after 14s so uploads remain lightweight and fast
       timeoutRef.current = window.setTimeout(() => {
         if (recorderRef.current && recorderRef.current.state === 'recording') {
@@ -189,62 +271,17 @@ export function VoiceMicButton({
       }
     }
 
-    // Prefer MediaRecorder + Gemini server-side transcription first because it works across browsers,
-    // preview iframes, and all 5 Indian languages reliably when microphone permission is available.
-    const startedRecorder = await startMediaRecorderFallback();
-    if (startedRecorder) return;
+    stopSpeechPlayback();
 
-    const win = window as unknown as {
-      SpeechRecognition?: SpeechRecognitionCtor;
-      webkitSpeechRecognition?: SpeechRecognitionCtor;
-    };
-    const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
-
-    if (!Ctor) {
-      onUnsupported?.(t.micBlockedTestingHint);
+    if (serverTranscribeDisabled && startBrowserSpeechRecognition()) {
       return;
     }
 
-    try {
-      const rec = new Ctor();
-      const speechLang =
-        LANGUAGES.find((l) => l.code === language)?.speechLang || 'en-IN';
-      rec.lang = speechLang;
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
+    // Prefer MediaRecorder + Gemini server-side transcription first because it supports all 5 Indian languages reliably.
+    const startedRecorder = await startMediaRecorder();
+    if (startedRecorder) return;
 
-      rec.onresult = (event: SpeechRecognitionEventLike) => {
-        const first = event.results?.[0]?.[0]?.transcript || '';
-        if (first.trim()) {
-          onTranscript(first.trim());
-        }
-        setListening(false);
-      };
-
-      rec.onerror = (errEvent: SpeechRecognitionErrorEventLike) => {
-        setListening(false);
-        const code = errEvent?.error || '';
-        if (
-          code === 'not-allowed' ||
-          code === 'service-not-allowed' ||
-          code === 'audio-capture' ||
-          code === 'network'
-        ) {
-          onUnsupported?.(t.micBlockedTestingHint);
-        } else {
-          onUnsupported?.(t.aiSpeechUnsupported);
-        }
-      };
-
-      rec.onend = () => {
-        setListening(false);
-      };
-
-      recognitionRef.current = rec;
-      setListening(true);
-      rec.start();
-    } catch {
-      setListening(false);
+    if (!startBrowserSpeechRecognition()) {
       onUnsupported?.(t.micBlockedTestingHint);
     }
   };

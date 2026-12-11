@@ -110,6 +110,20 @@ export interface SavedJob {
   createdAt?: unknown;
 }
 
+export interface ArchivedJob {
+  jobId: string;
+  title: string;
+  shopName: string;
+  category: JobCategory;
+  wageAmount: number;
+  wageType: WageType;
+  workDate: string;
+  city: string;
+  area: string;
+  locationLabel?: string;
+  createdAt?: unknown;
+}
+
 export interface DailyJobRateLimit {
   uid: string;
   windowStart: unknown;

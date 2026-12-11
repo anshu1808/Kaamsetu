@@ -8,13 +8,34 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { Ban, Check, Database, Loader2, MapPin, MessageSquare, Phone, Trash2, Undo2, X } from 'lucide-react';
+import {
+  Archive,
+  Ban,
+  Check,
+  Database,
+  Loader2,
+  MapPin,
+  MessageSquare,
+  Phone,
+  RotateCcw,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { buildSampleTestJobs } from '../data/sampleJobs';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
 import { cancelJobAtomically, PartialCancellationError, withdrawApplicationAtomically } from '../services/cancellation';
-import { BLUEPRINT_LIMITS, JobApplication, JobPosting, JobStatus, UserRole } from '../types';
+import {
+  ArchivedJob,
+  BLUEPRINT_LIMITS,
+  JobApplication,
+  JobPosting,
+  JobStatus,
+  UserRole,
+} from '../types';
 import { formatDateRangeLabel, formatWage, sanitizeText } from '../utils/dates';
+import { encodeGeohash } from '../utils/geo';
 
 interface ActivityViewProps {
   uid: string;
@@ -24,9 +45,17 @@ interface ActivityViewProps {
   myJobs: JobPosting[];
   myApplications: JobApplication[];
   incomingApplications: JobApplication[];
+  archivedJobs?: ArchivedJob[];
   t: TranslationDict;
+  liveGpsCoords?: { lat: number; lng: number } | null;
+  liveGpsCity?: string | null;
+  liveGpsArea?: string | null;
+  liveGpsLabel?: string | null;
+  onRequestLiveLocation?: () => void;
   onOpenChatForApplication: (app: JobApplication) => void;
   onFindSimilarJobs: (app: JobApplication) => void;
+  onRestoreArchivedJob?: (jobId: string) => void;
+  onClearArchivedJobs?: () => void;
   onGoToPost: () => void;
   onGoToBoard: () => void;
 }
@@ -39,9 +68,17 @@ export function ActivityView({
   myJobs,
   myApplications,
   incomingApplications,
+  archivedJobs = [],
   t,
+  liveGpsCoords,
+  liveGpsCity,
+  liveGpsArea,
+  liveGpsLabel,
+  onRequestLiveLocation,
   onOpenChatForApplication,
   onFindSimilarJobs,
+  onRestoreArchivedJob,
+  onClearArchivedJobs,
   onGoToPost,
   onGoToBoard,
 }: ActivityViewProps) {
@@ -154,6 +191,12 @@ export function ActivityView({
 
   const handleSeedTestJobs = async () => {
     setSeedMessage(null);
+    if (!liveGpsCoords) {
+      setSeedMessage(t.liveLocationPostRequiredErr);
+      onRequestLiveLocation?.();
+      return;
+    }
+
     setSeeding(true);
     try {
       const limitRef = doc(db, 'users', uid, 'rateLimits', 'jobPosts');
@@ -180,12 +223,29 @@ export function ActivityView({
       const toSeed = buildSampleTestJobs().slice(0, Math.min(4, remaining));
       const cleanEmployer = sanitizeText(displayName || 'Test Shopkeeper', BLUEPRINT_LIMITS.DISPLAY_NAME_MAX);
       const cleanPhone = sanitizeText(defaultPhone || '+919876543210', BLUEPRINT_LIMITS.PHONE_MAX);
+      const localCity = sanitizeText(liveGpsCity || 'Local City', BLUEPRINT_LIMITS.CITY_MAX);
+      const localArea = sanitizeText(liveGpsArea || 'Main Market', BLUEPRINT_LIMITS.AREA_MAX);
+      const localLabel = sanitizeText(
+        liveGpsLabel || `${localArea}, ${localCity}`,
+        BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
+      );
+      const offsets = [
+        { dLat: 0.004, dLng: 0.003 },
+        { dLat: -0.005, dLng: 0.004 },
+        { dLat: 0.006, dLng: -0.004 },
+        { dLat: -0.003, dLng: -0.006 },
+      ];
 
       let seeded = 0;
       let activeUsed = used;
       let hasLimitDoc = limitExists;
 
-      for (const sample of toSeed) {
+      for (let idx = 0; idx < toSeed.length; idx += 1) {
+        const sample = toSeed[idx];
+        const offset = offsets[idx % offsets.length];
+        const jobLat = Number((liveGpsCoords.lat + offset.dLat).toFixed(6));
+        const jobLng = Number((liveGpsCoords.lng + offset.dLng).toFixed(6));
+        const jobGeohash = encodeGeohash(jobLat, jobLng);
         const jobRef = doc(collection(db, 'jobs'));
         const batch = writeBatch(db);
         batch.set(jobRef, {
@@ -200,12 +260,12 @@ export function ActivityView({
           scheduleType: sample.scheduleType,
           workDate: sample.workDate,
           shiftHours: sample.shiftHours,
-          city: sample.city,
-          area: sample.area,
-          lat: sample.lat,
-          lng: sample.lng,
-          geohash: sample.geohash,
-          locationLabel: sample.locationLabel,
+          city: localCity,
+          area: localArea,
+          lat: jobLat,
+          lng: jobLng,
+          geohash: jobGeohash,
+          locationLabel: localLabel,
           workersNeeded: sample.workersNeeded,
           showPhone: cleanPhone.length >= 7,
           contactPhone: '',
@@ -756,6 +816,73 @@ export function ActivityView({
               })}
             </div>
           )}
+
+          {/* Archived Work Section */}
+          <div className="pt-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Archive className="w-5 h-5 text-slate-700 shrink-0" />
+                <h2 className="text-xl font-bold text-slate-900">
+                  {t.archivedJobsTitle} ({archivedJobs.length})
+                </h2>
+              </div>
+              {archivedJobs.length > 0 && onClearArchivedJobs && (
+                <button
+                  type="button"
+                  onClick={onClearArchivedJobs}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.clearArchiveBtn}</span>
+                </button>
+              )}
+            </div>
+
+            {archivedJobs.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center">
+                <p className="text-sm text-slate-600">{t.archivedJobsEmpty}</p>
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                {archivedJobs.map((item) => (
+                  <div
+                    key={item.jobId}
+                    className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-teal-800">
+                          {t.categories[item.category]}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-num">{item.workDate}</span>
+                      </div>
+                      <h3 className="text-base font-bold text-slate-900 truncate">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs text-slate-600">
+                        {item.shopName} ·{' '}
+                        <span className="font-mono-num font-semibold text-slate-800">
+                          {formatWage(item.wageAmount)} {t.wageTypes[item.wageType]}
+                        </span>{' '}
+                        · {item.locationLabel || `${item.area}, ${item.city}`}
+                      </p>
+                    </div>
+                    {onRestoreArchivedJob && (
+                      <button
+                        type="button"
+                        onClick={() => onRestoreArchivedJob(item.jobId)}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg whitespace-nowrap shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.restoreJobBtn}</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       )}
     </div>

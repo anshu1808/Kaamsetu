@@ -7,27 +7,7 @@ import {
   WageType,
 } from '../types';
 
-export interface ParsedJobDraft {
-  title: string;
-  shopName: string;
-  description: string;
-  category: JobCategory;
-  subCategory?: string;
-  wageAmount: number;
-  wageType: WageType;
-  scheduleType: ScheduleType;
-  workDate: string;
-  endDate?: string;
-  numberOfDays?: number;
-  shiftHours: string;
-  city: string;
-  area: string;
-  pincode?: string;
-  workersNeeded: number;
-  lat?: number;
-  lng?: number;
-  locationLabel?: string;
-}
+export type ParsedJobDraft = AssistantJobPatch;
 
 export interface ParsedWorkerProfileDraft {
   skills: string[];
@@ -102,6 +82,7 @@ export async function aiParseJob(params: {
   language: LanguageCode;
   defaultCity?: string;
   todayDate: string;
+  currentDraft?: Record<string, unknown>;
 }): Promise<ParsedJobDraft> {
   const data = await postAi<{ job: ParsedJobDraft }>('/api/ai/parse-job', params);
   return data.job;

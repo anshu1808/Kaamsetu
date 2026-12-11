@@ -4,7 +4,6 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 import {
   BLUEPRINT_LIMITS,
@@ -94,14 +93,25 @@ function getTtsClient(): GoogleGenAI {
 function isRetryableModelError(err: unknown): boolean {
   const status = (err as { status?: number })?.status;
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  if (
+    status === 402 ||
+    status === 400 ||
+    status === 401 ||
+    status === 403 ||
+    status === 404 ||
+    msg.includes('prepayment credits') ||
+    msg.includes('credits are depleted') ||
+    msg.includes('"code":402')
+  ) {
+    return false;
+  }
   return (
     status === 503 ||
     status === 429 ||
     status === 500 ||
     msg.includes('503') ||
     msg.includes('unavailable') ||
-    msg.includes('high demand') ||
-    msg.includes('resource_exhausted')
+    msg.includes('high demand')
   );
 }
 
@@ -1320,17 +1330,56 @@ async function autocompleteIndiaPlaces(
 }
 
 function handleGeminiError(err: unknown, res: Response): void {
+  const status = (err as { status?: number })?.status;
   const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
   console.error('Gemini API error:', msg);
-  if (msg.includes('GEMINI_API_KEY')) {
+  if (
+    !process.env.GEMINI_API_KEY ||
+    (lower.includes('gemini_api_key') && lower.includes('not configured'))
+  ) {
     res.status(503).json({
-      error: 'Gemini API key is not set on the server. Please configure GEMINI_API_KEY in Secrets.',
+      error:
+        'Gemini API key is not set on the server. Please configure GEMINI_API_KEY in Settings > Secrets.',
     });
     return;
   }
-  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+  if (
+    status === 402 ||
+    lower.includes('prepayment credits') ||
+    lower.includes('credits are depleted') ||
+    lower.includes('"code":402')
+  ) {
+    res.status(402).json({
+      error:
+        'AI prepayment credits on the server API key are depleted. Please update billing or select another GEMINI_API_KEY in Settings > Secrets.',
+    });
+    return;
+  }
+  if (
+    status === 403 ||
+    status === 401 ||
+    lower.includes('permission_denied') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid')
+  ) {
+    res.status(status === 403 ? 403 : 400).json({
+      error:
+        'Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in Settings > Secrets.',
+    });
+    return;
+  }
+  if (status === 404 || lower.includes('not_found')) {
+    res.status(404).json({
+      error:
+        'Requested Gemini model is currently unsupported or unavailable. Please check server model configuration.',
+    });
+    return;
+  }
+  if (status === 429 || lower.includes('429') || lower.includes('resource_exhausted')) {
     res.status(429).json({
-      error: 'AI service is busy right now. Please try again in a moment or fill the form manually.',
+      error:
+        'AI quota or rate limit reached right now. Please wait a moment or check your billing quota in Settings > Secrets.',
     });
     return;
   }
@@ -1488,7 +1537,7 @@ async function startServer() {
         if (mode === 'job_post') {
           const response = await generateWithFallback(ai, MODEL_NAME, {
             contents: `Today's date is ${todayDate}.
-Current job form draft JSON:
+Current job form draft JSON (already filled by user—preserve untouched fields):
 ${JSON.stringify(currentDraft)}
 
 Recent assistant turns:
@@ -1497,14 +1546,16 @@ ${JSON.stringify(historyArr)}
 User's latest voice/text message:
 "${message}"
 
-Extract or update any job posting fields mentioned by the user, keep existing valid draft values unless updated, check which core fields are still missing (title, shopName, category, wageAmount, wageType, scheduleType, shiftHours, city, area, workersNeeded, description, contactPhone if showPhone is true), and reply warmly in ${LANG_NAMES[lang]} guiding them on what was filled and what (if anything) is still needed.`,
+Task:
+1. Extract ONLY the fields newly mentioned, implied, or changed by the user's latest message (for example "loading work" -> category/title/description; "XYZ" -> title/description; "add 2 days" or "2 days" -> numberOfDays: 2, scheduleType: "date_range", endDate computed from currentDraft.workDate or todayDate).
+2. OMIT fields that the user did NOT mention in this message so existing values in currentDraft stay untouched. Never invent fake shop names, cities, or phone numbers.
+3. Accept partial or incomplete inputs gracefully without demanding all fields at once.
+4. List any still-empty core fields in missingFields (title, shopName, description, wageAmount, city, area) and reply in 1-2 short warm sentences in ${LANG_NAMES[lang]} confirming what was filled.`,
             config: {
               thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              systemInstruction: `You are KaamSetu's friendly voice form assistant for Indian shopkeepers who find forms hard to type.
-Speak in very simple, warm everyday ${LANG_NAMES[lang]} (2-3 short sentences max in reply so it reads aloud easily).
-Always infer helpful defaults when the user describes work naturally (e.g. if they mention "loading work tomorrow 700 rupees", fill title, description, category="loading", wageAmount=700, wageType="daily", scheduleType="tomorrow", shiftHours="9:00 AM - 6:00 PM", workersNeeded=1).
-ALWAYS populate city, area, wageAmount, workersNeeded, title, shopName, and description whenever mentioned or already present in currentDraft (return "" or 0 only if truly not mentioned yet).
-Only ask for fields that are genuinely still empty (like city/area, shop name, or contact phone).`,
+              systemInstruction: `You are KaamSetu's friendly incremental voice/text form assistant for Indian shopkeepers.
+Speak in simple everyday ${LANG_NAMES[lang]} (max 2 short sentences so it reads aloud cleanly).
+Extract ONLY fields mentioned or updated in the user's latest message (partial inputs are great—for instance "XYZ" sets title="XYZ" and description if empty; "add 2 days" updates numberOfDays=2 and scheduleType="date_range"). Do NOT repeat unchanged currentDraft fields or invent placeholder shop names/cities.`,
               responseMimeType: 'application/json',
               responseSchema: {
                 type: Type.OBJECT,
@@ -1533,23 +1584,7 @@ Only ask for fields that are genuinely still empty (like city/area, shop name, o
                   },
                   isComplete: { type: Type.BOOLEAN },
                 },
-                required: [
-                  'reply',
-                  'title',
-                  'shopName',
-                  'description',
-                  'category',
-                  'wageAmount',
-                  'wageType',
-                  'scheduleType',
-                  'workDate',
-                  'shiftHours',
-                  'city',
-                  'area',
-                  'workersNeeded',
-                  'missingFields',
-                  'isComplete',
-                ],
+                required: ['reply', 'missingFields', 'isComplete'],
               },
             },
           });
@@ -1558,11 +1593,11 @@ Only ask for fields that are genuinely still empty (like city/area, shop name, o
           const patch: Record<string, unknown> = {};
 
           const title = clampString(parsed.title, BLUEPRINT_LIMITS.JOB_TITLE_MAX);
-          if (title.length >= 3) patch.title = title;
+          if (title) patch.title = title;
           const shopName = clampString(parsed.shopName, BLUEPRINT_LIMITS.SHOP_NAME_MAX);
           if (shopName) patch.shopName = shopName;
           const description = clampString(parsed.description, BLUEPRINT_LIMITS.JOB_DESC_MAX);
-          if (description.length >= 10) patch.description = description;
+          if (description) patch.description = description;
           if (VALID_CATEGORIES.includes(parsed.category as JobCategory)) {
             patch.category = parsed.category;
           }
@@ -1596,6 +1631,8 @@ Only ask for fields that are genuinely still empty (like city/area, shop name, o
               } else if (BLUEPRINT_LIMITS.DATE_PATTERN.test(startD)) {
                 patch.endDate = addDaysToYyyyMmDd(startD, daysRaw - 1);
               }
+            } else if (!patch.scheduleType) {
+              patch.scheduleType = 'today';
             }
           } else if (BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.endDate || ''))) {
             patch.endDate = String(parsed.endDate);
@@ -1603,10 +1640,10 @@ Only ask for fields that are genuinely still empty (like city/area, shop name, o
           const shiftHours = clampString(parsed.shiftHours, BLUEPRINT_LIMITS.SHIFT_HOURS_MAX);
           if (shiftHours) patch.shiftHours = shiftHours;
           const city = clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX);
-          if (city.length >= 2) patch.city = city;
+          if (city) patch.city = city;
           const area = clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX);
-          if (area.length >= 2) patch.area = area;
-          const pincode = clampString(parsed.pincode, BLUEPRINT_LIMITS.PINCODE_MAX);
+          if (area) patch.area = area;
+          const pincode = clampString(parsed.pincode, BLUEPRINT_LIMITS.PINCODE_MAX).replace(/\D/g, '');
           if (BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode)) {
             patch.pincode = pincode;
           }
@@ -1639,9 +1676,10 @@ Only ask for fields that are genuinely still empty (like city/area, shop name, o
                 patch.pincode = suggestions[0].pincode;
               }
             } else {
-              let geo = effectiveArea && effectiveCity
-                ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`)
-                : null;
+              let geo =
+                effectiveArea && effectiveCity
+                  ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`)
+                  : null;
               if (!geo && effectiveCity) {
                 geo = await geocodeAddress(effectiveCity);
               }
@@ -1697,7 +1735,7 @@ ${JSON.stringify(historyArr)}
 User's latest voice/text message:
 "${message}"
 
-Extract or update registration details (displayName, role: 'worker'|'shopper', phone, city, area, preferredCategory, skills). Keep existing values unless changed. Reply warmly in ${LANG_NAMES[lang]} (2 short sentences) saying what was filled and asking for any missing required fields (name, phone number, city).`,
+Extract or update ONLY newly mentioned/changed registration details (displayName, role: 'worker'|'shopper', phone, city, area, preferredCategory, skills). Keep existing values untouched. Reply warmly in ${LANG_NAMES[lang]} (2 short sentences) saying what was filled and asking for any missing required fields (name, phone number, city).`,
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             systemInstruction: `You are KaamSetu's friendly voice registration assistant helping Indian workers and shopkeepers fill their profile without typing hassle.`,
@@ -1722,16 +1760,7 @@ Extract or update registration details (displayName, role: 'worker'|'shopper', p
                 },
                 isComplete: { type: Type.BOOLEAN },
               },
-              required: [
-                'reply',
-                'displayName',
-                'phone',
-                'city',
-                'area',
-                'skills',
-                'missingFields',
-                'isComplete',
-              ],
+              required: ['reply', 'missingFields', 'isComplete'],
             },
           },
         });
@@ -1776,7 +1805,7 @@ Extract or update registration details (displayName, role: 'worker'|'shopper', p
     }
   );
 
-  // 1. Voice/Text -> Structured Job Post
+  // 1. Voice/Text -> Partial / Incremental Structured Job Post Quick-Fill
   app.post('/api/ai/parse-job', requireAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
     try {
       const rawText = clampString(req.body?.text, 800);
@@ -1787,36 +1816,43 @@ Extract or update registration details (displayName, role: 'worker'|'shopper', p
       const todayDate = BLUEPRINT_LIMITS.DATE_PATTERN.test(req.body?.todayDate)
         ? String(req.body.todayDate)
         : computeLocalDate(0);
+      const currentDraft =
+        req.body?.currentDraft && typeof req.body.currentDraft === 'object'
+          ? (req.body.currentDraft as Record<string, unknown>)
+          : {};
 
-      if (rawText.length < 4) {
-        res.status(400).json({ error: 'Please describe the work in at least a few words.' });
+      if (rawText.length < 2) {
+        res.status(400).json({ error: 'Please enter a few characters describing the work.' });
         return;
       }
 
       const ai = getAiClient();
       const response = await generateWithFallback(ai, MODEL_NAME, {
-        contents: `Today's date is ${todayDate}. Default city if not mentioned: "${defaultCity || 'Mumbai'}".
-Shopkeeper request (may be Hindi, Hinglish, Marathi, Bengali, Tamil, or English):
+        contents: `Today's date is ${todayDate}. Default city hint: "${defaultCity}".
+Existing form draft (preserve fields not updated below):
+${JSON.stringify(currentDraft)}
+
+Shopkeeper input (may be partial or incremental like "XYZ", "loading 800", or "add 2 days", in Hindi, Hinglish, Marathi, Bengali, Tamil, or English):
 "${rawText}"
 
-Extract structured job posting fields. Write title and description in ${LANG_NAMES[lang]} using clear, simple words suitable for daily-wage workers.`,
+Extract ONLY fields confidently mentioned or implied in this input so they merge cleanly onto the existing form boxes. Write any text fields in ${LANG_NAMES[lang]} using clear words. Omit fields not mentioned so prior boxes are not overwritten.`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction:
-            'You extract structured daily/hourly/monthly/festival local shop job postings in India. Infer sensible defaults when omitted (e.g. wageType=daily if per-day pay like 500-1500 is mentioned, scheduleType=tomorrow if "kal" is mentioned, shiftHours="9:00 AM - 6:00 PM" if only morning/full day is mentioned). Never invent phone numbers.',
+            'You extract partial or complete fields for local shop job postings in India. Return ONLY fields mentioned or clearly implied by the input (omit unmentioned fields so existing form fields remain untouched). Accept even brief partial inputs cleanly. For multi-day phrases like "2 days" or "add 2 days", set numberOfDays and scheduleType="date_range". Never invent shop names, cities, or phone numbers.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
-              title: { type: Type.STRING, description: 'Short clear job title (3-80 chars)' },
-              shopName: { type: Type.STRING, description: 'Shop or business name if mentioned, else generic like Local Shop / Godown' },
-              description: { type: Type.STRING, description: 'Simple 1-3 sentence work description (15-400 chars)' },
+              title: { type: Type.STRING, description: 'Short clear job title if mentioned' },
+              shopName: { type: Type.STRING, description: 'Shop or business name if mentioned' },
+              description: { type: Type.STRING, description: 'Simple work description if mentioned' },
               category: {
                 type: Type.STRING,
                 enum: VALID_CATEGORIES,
               },
               subCategory: { type: Type.STRING, description: 'Specific work sub-type if mentioned' },
-              wageAmount: { type: Type.NUMBER, description: 'Numeric wage in INR (>0)' },
+              wageAmount: { type: Type.NUMBER, description: 'Numeric wage in INR (>0) if mentioned' },
               wageType: {
                 type: Type.STRING,
                 enum: VALID_WAGE_TYPES,
@@ -1825,126 +1861,116 @@ Extract structured job posting fields. Write title and description in ${LANG_NAM
                 type: Type.STRING,
                 enum: VALID_SCHEDULES,
               },
-              workDate: { type: Type.STRING, description: 'YYYY-MM-DD resolved from todayDate' },
+              workDate: { type: Type.STRING, description: 'YYYY-MM-DD resolved from todayDate if mentioned' },
+              endDate: { type: Type.STRING, description: 'YYYY-MM-DD if date range mentioned' },
               numberOfDays: { type: Type.INTEGER, description: 'Number of days if multi-day work mentioned (1-90)' },
-              shiftHours: { type: Type.STRING, description: 'Working hours e.g. 9:00 AM - 6:00 PM' },
+              shiftHours: { type: Type.STRING, description: 'Working hours if mentioned' },
               city: { type: Type.STRING },
-              area: { type: Type.STRING, description: 'Market or neighborhood area' },
+              area: { type: Type.STRING, description: 'Market or neighborhood area if mentioned' },
               pincode: { type: Type.STRING, description: '6-digit Indian PIN code if mentioned' },
-              workersNeeded: { type: Type.INTEGER, description: 'Number of helpers needed (1-50)' },
+              workersNeeded: { type: Type.INTEGER, description: 'Number of helpers needed (1-50) if mentioned' },
             },
-            required: [
-              'title',
-              'shopName',
-              'description',
-              'category',
-              'wageAmount',
-              'wageType',
-              'scheduleType',
-              'workDate',
-              'shiftHours',
-              'city',
-              'area',
-              'workersNeeded',
-            ],
           },
         },
       });
 
       const parsed = JSON.parse((response.text ?? '{}').trim()) as Record<string, unknown>;
+      const result: Record<string, unknown> = {};
 
-      const category: JobCategory = VALID_CATEGORIES.includes(parsed.category as JobCategory)
-        ? (parsed.category as JobCategory)
-        : 'shop_helper';
-      const wageType: WageType = VALID_WAGE_TYPES.includes(parsed.wageType as WageType)
-        ? (parsed.wageType as WageType)
-        : 'daily';
-      const scheduleTypeRaw: ScheduleType = VALID_SCHEDULES.includes(
-        parsed.scheduleType as ScheduleType
-      )
-        ? (parsed.scheduleType as ScheduleType)
-        : 'today';
+      const title = clampString(parsed.title, BLUEPRINT_LIMITS.JOB_TITLE_MAX);
+      if (title) result.title = title;
+      const shopName = clampString(parsed.shopName, BLUEPRINT_LIMITS.SHOP_NAME_MAX);
+      if (shopName) result.shopName = shopName;
+      const description = clampString(parsed.description, BLUEPRINT_LIMITS.JOB_DESC_MAX);
+      if (description) result.description = description;
+
+      if (VALID_CATEGORIES.includes(parsed.category as JobCategory)) {
+        result.category = parsed.category;
+      }
+      const subCategory = clampString(parsed.subCategory, BLUEPRINT_LIMITS.SUBCATEGORY_MAX);
+      if (subCategory) result.subCategory = subCategory;
 
       const wageRaw = Number(parsed.wageAmount);
-      const wageAmount =
-        Number.isFinite(wageRaw) && wageRaw > 0 && wageRaw <= BLUEPRINT_LIMITS.WAGE_MAX
-          ? Math.round(wageRaw)
-          : 600;
+      if (Number.isFinite(wageRaw) && wageRaw > 0 && wageRaw <= BLUEPRINT_LIMITS.WAGE_MAX) {
+        result.wageAmount = Math.round(wageRaw);
+      }
+      if (VALID_WAGE_TYPES.includes(parsed.wageType as WageType)) {
+        result.wageType = parsed.wageType;
+      }
 
-      const workersRaw = Math.round(Number(parsed.workersNeeded));
-      const workersNeeded =
-        Number.isInteger(workersRaw) &&
-        workersRaw >= 1 &&
-        workersRaw <= BLUEPRINT_LIMITS.WORKERS_NEEDED_MAX
-          ? workersRaw
-          : 1;
-
-      const workDate = BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.workDate || ''))
-        ? String(parsed.workDate)
-        : todayDate;
+      if (VALID_SCHEDULES.includes(parsed.scheduleType as ScheduleType)) {
+        result.scheduleType = parsed.scheduleType;
+      }
+      if (BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.workDate || ''))) {
+        result.workDate = String(parsed.workDate);
+      }
 
       const daysRaw = Math.round(Number(parsed.numberOfDays));
-      const numberOfDays =
+      if (
         Number.isInteger(daysRaw) &&
         daysRaw >= 1 &&
         daysRaw <= BLUEPRINT_LIMITS.WORK_DAYS_MAX
-          ? daysRaw
-          : undefined;
-      const scheduleType: ScheduleType =
-        numberOfDays && numberOfDays > 1 ? 'date_range' : scheduleTypeRaw;
-      const endDate =
-        numberOfDays && numberOfDays > 1
-          ? addDaysToYyyyMmDd(workDate, numberOfDays - 1)
-          : undefined;
-
-      const city = clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX, defaultCity || 'Mumbai');
-      const area = clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX, 'Main Market');
-      const subCategory = clampString(parsed.subCategory, BLUEPRINT_LIMITS.SUBCATEGORY_MAX);
-      const pincodeRaw = clampString(parsed.pincode, BLUEPRINT_LIMITS.PINCODE_MAX);
-      const pincode = BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincodeRaw) ? pincodeRaw : undefined;
-
-      // Auto-geocode extracted area + city so the pin drops on the map automatically
-      const suggestions = await autocompleteIndiaPlaces(
-        [area, city, pincode || ''].filter(Boolean).join(', '),
-        city,
-        1
-      );
-      let geo: GeoPointResult | null = suggestions[0]
-        ? { lat: suggestions[0].lat, lng: suggestions[0].lng, label: suggestions[0].fullLabel }
-        : await geocodeAddress(`${area}, ${city}`);
-      if (!geo && city) {
-        geo = await geocodeAddress(city);
+      ) {
+        result.numberOfDays = daysRaw;
+        if (daysRaw > 1) {
+          result.scheduleType = 'date_range';
+          const startD = String(result.workDate || currentDraft.workDate || todayDate);
+          result.endDate = BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.endDate || ''))
+            ? String(parsed.endDate)
+            : addDaysToYyyyMmDd(startD, daysRaw - 1);
+        } else if (!result.scheduleType) {
+          result.scheduleType = 'today';
+        }
+      } else if (BLUEPRINT_LIMITS.DATE_PATTERN.test(String(parsed.endDate || ''))) {
+        result.endDate = String(parsed.endDate);
       }
 
-      const result = {
-        title: clampString(parsed.title, BLUEPRINT_LIMITS.JOB_TITLE_MAX, 'Local Shop Helper'),
-        shopName: clampString(parsed.shopName, BLUEPRINT_LIMITS.SHOP_NAME_MAX, 'Local Shop'),
-        description: clampString(
-          parsed.description,
-          BLUEPRINT_LIMITS.JOB_DESC_MAX,
-          rawText.slice(0, BLUEPRINT_LIMITS.JOB_DESC_MAX)
-        ),
-        category,
-        ...(subCategory ? { subCategory } : {}),
-        wageAmount,
-        wageType,
-        scheduleType,
-        workDate,
-        ...(endDate ? { endDate } : {}),
-        ...(numberOfDays ? { numberOfDays } : {}),
-        shiftHours: clampString(
-          parsed.shiftHours,
-          BLUEPRINT_LIMITS.SHIFT_HOURS_MAX,
-          '9:00 AM - 6:00 PM'
-        ),
-        city,
-        area,
-        ...(pincode ? { pincode } : {}),
-        workersNeeded,
-        lat: geo?.lat,
-        lng: geo?.lng,
-        locationLabel: geo?.label,
-      };
+      const shiftHours = clampString(parsed.shiftHours, BLUEPRINT_LIMITS.SHIFT_HOURS_MAX);
+      if (shiftHours) result.shiftHours = shiftHours;
+
+      const city = clampString(parsed.city, BLUEPRINT_LIMITS.CITY_MAX);
+      if (city) result.city = city;
+      const area = clampString(parsed.area, BLUEPRINT_LIMITS.AREA_MAX);
+      if (area) result.area = area;
+      const pincodeRaw = clampString(parsed.pincode, BLUEPRINT_LIMITS.PINCODE_MAX).replace(/\D/g, '');
+      if (BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincodeRaw)) {
+        result.pincode = pincodeRaw;
+      }
+
+      const workersRaw = Math.round(Number(parsed.workersNeeded));
+      if (
+        Number.isInteger(workersRaw) &&
+        workersRaw >= 1 &&
+        workersRaw <= BLUEPRINT_LIMITS.WORKERS_NEEDED_MAX
+      ) {
+        result.workersNeeded = workersRaw;
+      }
+
+      const effectiveCity = String(result.city || currentDraft.city || defaultCity || '').trim();
+      const effectiveArea = String(result.area || currentDraft.area || '').trim();
+      if ((result.city || result.area || result.pincode) && (effectiveArea || effectiveCity)) {
+        const suggestions = await autocompleteIndiaPlaces(
+          [effectiveArea, effectiveCity, result.pincode || ''].filter(Boolean).join(', '),
+          effectiveCity,
+          1
+        );
+        let geo: GeoPointResult | null = suggestions[0]
+          ? { lat: suggestions[0].lat, lng: suggestions[0].lng, label: suggestions[0].fullLabel }
+          : effectiveArea && effectiveCity
+            ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`)
+            : null;
+        if (!geo && effectiveCity) {
+          geo = await geocodeAddress(effectiveCity);
+        }
+        if (geo) {
+          result.lat = geo.lat;
+          result.lng = geo.lng;
+          result.locationLabel = geo.label;
+          if (!result.pincode && suggestions[0]?.pincode) {
+            result.pincode = suggestions[0].pincode;
+          }
+        }
+      }
 
       res.json({ job: result });
     } catch (err) {
@@ -2348,15 +2374,24 @@ IMPORTANT SAFETY RULES:
     }
   );
 
+  // Return 404 JSON for unmatched API endpoints before SPA fallback
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   // Vite Dev Middleware or Static Production Build
   if (process.env.NODE_ENV !== 'production') {
-    const vitePromise = createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    }).catch((err) => {
-      console.error('Failed to initialize Vite dev middleware:', err);
-      throw err;
-    });
+    const vitePromise = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: { middlewareMode: true },
+          appType: 'spa',
+        })
+      )
+      .catch((err) => {
+        console.error('Failed to initialize Vite dev middleware:', err);
+        throw err;
+      });
 
     app.use(async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -2369,7 +2404,7 @@ IMPORTANT SAFETY RULES:
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('/{*path}', (_req, res) => {
+    app.get('*', (_req, res) => {
       const indexHtml = path.join(distPath, 'index.html');
       if (fs.existsSync(indexHtml)) {
         res.sendFile(indexHtml);
