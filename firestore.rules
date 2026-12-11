@@ -199,6 +199,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isSystemPrefixedText(text) {
+      return (text.trim().size() >= 31 && text.trim()[0:31] == 'The employer cancelled this job')
+        || (text.trim().size() >= 19 && text.trim()[0:19] == 'The worker withdrew');
+    }
+
+    function isAppCancelledOrWithdrawn(appId) {
+      return (
+        exists(/databases/$(database)/documents/applications/$(appId))
+        && get(/databases/$(database)/documents/applications/$(appId)).data.status in ['cancelled_by_employer', 'withdrawn']
+      ) || (
+        existsAfter(/databases/$(database)/documents/applications/$(appId))
+        && getAfter(/databases/$(database)/documents/applications/$(appId)).data.status in ['cancelled_by_employer', 'withdrawn']
+      );
+    }
+
     function isValidChatMessage(data) {
       return data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt'])
         && data.keys().hasOnly(['senderId', 'senderName', 'text', 'messageType', 'createdAt'])
@@ -550,13 +565,18 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(chatId)
         && isValidChatThread(incoming())
+        && chatId == incoming().jobId + '_' + incoming().workerId
         && (incoming().workerId == request.auth.uid || incoming().employerId == request.auth.uid)
         && incoming().workerId != incoming().employerId
         && incoming().lastSenderId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/jobs/$(incoming().jobId))
-        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.employerId == incoming().employerId;
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.employerId == incoming().employerId
+        && (
+          !isSystemPrefixedText(incoming().lastMessage)
+          || isAppCancelledOrWithdrawn(chatId)
+        );
 
       allow update: if isVerifiedUser()
         && isValidId(chatId)
@@ -568,7 +588,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().lastSenderId == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt'])
+        && (
+          (!isSystemPrefixedText(incoming().lastMessage) && !isAppCancelledOrWithdrawn(chatId))
+          || (isSystemPrefixedText(incoming().lastMessage) && isAppCancelledOrWithdrawn(chatId))
+        );
 
       allow delete: if false;
 
@@ -611,6 +635,20 @@ service cloud.firestore {
                 getAfter(/databases/$(database)/documents/chats/$(chatId)).data.workerId == request.auth.uid
                 || getAfter(/databases/$(database)/documents/chats/$(chatId)).data.employerId == request.auth.uid
               )
+            )
+          )
+          && (
+            (
+              (!('messageType' in incoming()) || incoming().messageType == 'text')
+              && !isSystemPrefixedText(incoming().text)
+              && !isAppCancelledOrWithdrawn(chatId)
+            )
+            ||
+            (
+              ('messageType' in incoming())
+              && incoming().messageType == 'system'
+              && isSystemPrefixedText(incoming().text)
+              && isAppCancelledOrWithdrawn(chatId)
             )
           );
 

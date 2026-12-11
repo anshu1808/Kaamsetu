@@ -12,7 +12,7 @@ import { Ban, Check, Database, Loader2, MapPin, MessageSquare, Phone, Trash2, Un
 import { buildSampleTestJobs } from '../data/sampleJobs';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
-import { cancelJobAtomically, withdrawApplicationAtomically } from '../services/cancellation';
+import { cancelJobAtomically, PartialCancellationError, withdrawApplicationAtomically } from '../services/cancellation';
 import { BLUEPRINT_LIMITS, JobApplication, JobPosting, JobStatus, UserRole } from '../types';
 import { formatDateRangeLabel, formatWage, sanitizeText } from '../utils/dates';
 
@@ -50,6 +50,7 @@ export function ActivityView({
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
   const [confirmCancelJobId, setConfirmCancelJobId] = useState<string | null>(null);
   const [cancelJobReason, setCancelJobReason] = useState('');
+  const [cancelJobErrorById, setCancelJobErrorById] = useState<Record<string, string>>({});
   const [confirmWithdrawAppId, setConfirmWithdrawAppId] = useState<string | null>(null);
   const [withdrawReason, setWithdrawReason] = useState('');
 
@@ -70,19 +71,33 @@ export function ActivityView({
 
   const handleConfirmCancelJob = async (job: JobPosting) => {
     setBusyId(job.id);
+    setCancelJobErrorById((prev) => {
+      const next = { ...prev };
+      delete next[job.id];
+      return next;
+    });
     const path = `jobs/${job.id}`;
     try {
       await cancelJobAtomically({
         job,
         uid,
         displayName,
-        reason: cancelJobReason,
+        reason: cancelJobReason || job.cancelReason || '',
         knownApplications: incomingApplications,
       });
       setConfirmCancelJobId(null);
       setCancelJobReason('');
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
+      if (err instanceof PartialCancellationError && err.jobCancelled) {
+        setConfirmCancelJobId(null);
+        setCancelJobReason('');
+        setCancelJobErrorById((prev) => ({
+          ...prev,
+          [job.id]: `${t.partialCancelRetryMsg} (${err.completedApps}/${err.totalApps})`,
+        }));
+      } else {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
     } finally {
       setBusyId(null);
     }
@@ -350,9 +365,32 @@ export function ActivityView({
                     </div>
 
                     {job.status === 'cancelled' && (
-                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-0.5">
-                        <div className="font-semibold">{t.cancelledByEmployerLabel}</div>
-                        {job.cancelReason && <p className="text-red-800">{job.cancelReason}</p>}
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-2">
+                        <div className="space-y-0.5">
+                          <div className="font-semibold">{t.cancelledByEmployerLabel}</div>
+                          {job.cancelReason && <p className="text-red-800">{job.cancelReason}</p>}
+                        </div>
+                        {(cancelJobErrorById[job.id] ||
+                          appsForJob.some(
+                            (a) => a.status === 'pending' || a.status === 'accepted'
+                          )) && (
+                          <div className="pt-2 border-t border-red-200 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-red-900 font-medium">
+                              {cancelJobErrorById[job.id] || t.partialCancelRetryMsg}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busyId === job.id}
+                              onClick={() => handleConfirmCancelJob(job)}
+                              className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg"
+                            >
+                              {busyId === job.id && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                              )}
+                              <span>{t.retryCancelBtn}</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
 

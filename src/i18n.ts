@@ -302,7 +302,10 @@ export interface TranslationDict {
   systemMsgEmployerCancelled: string;
   systemMsgWorkerWithdrew: string;
   chatDisabledCancelled: string;
+  chatDisabledDeclined: string;
   jobNotOpenForDecision: string;
+  partialCancelRetryMsg: string;
+  retryCancelBtn: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -608,7 +611,10 @@ const en: TranslationDict = {
   systemMsgEmployerCancelled: 'The employer cancelled this job',
   systemMsgWorkerWithdrew: 'The worker withdrew',
   chatDisabledCancelled: 'Chat is closed because this job or application was cancelled.',
+  chatDisabledDeclined: 'Chat is closed because this application was declined.',
   jobNotOpenForDecision: 'Job is no longer open for applications.',
+  partialCancelRetryMsg: 'Some applications could not be cancelled yet. Tap retry to finish.',
+  retryCancelBtn: 'Retry cancellation',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -934,7 +940,10 @@ const hi: TranslationDict = {
   systemMsgEmployerCancelled: 'नियोक्ता ने यह काम रद्द कर दिया',
   systemMsgWorkerWithdrew: 'कामगार ने आवेदन वापस ले लिया',
   chatDisabledCancelled: 'यह काम या आवेदन रद्द होने के कारण चैट बंद है।',
+  chatDisabledDeclined: 'यह आवेदन अस्वीकार होने के कारण चैट बंद है।',
   jobNotOpenForDecision: 'यह काम अब आवेदनों के लिए खुला नहीं है।',
+  partialCancelRetryMsg: 'कुछ आवेदन अभी रद्द नहीं हो पाए। पूरा करने के लिए फिर से कोशिश करें।',
+  retryCancelBtn: 'रद्द करना फिर से आज़माएँ',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -1159,7 +1168,10 @@ const mr: TranslationDict = {
   systemMsgEmployerCancelled: 'मालकाने हे काम रद्द केले आहे',
   systemMsgWorkerWithdrew: 'कामगाराने अर्ज मागे घेतला',
   chatDisabledCancelled: 'हे काम किंवा अर्ज रद्द झाल्यामुळे चॅट बंद आहे.',
+  chatDisabledDeclined: 'हा अर्ज नाकारला गेल्यामुळे चॅट बंद आहे.',
   jobNotOpenForDecision: 'हे काम आता अर्जांसाठी खुले नाही.',
+  partialCancelRetryMsg: 'काही अर्ज अजून रद्द झाले नाहीत. पूर्ण करण्यासाठी पुन्हा प्रयत्न करा.',
+  retryCancelBtn: 'पुन्हा रद्द करण्याचा प्रयत्न करा',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -1384,7 +1396,10 @@ const bn: TranslationDict = {
   systemMsgEmployerCancelled: 'নিয়োগকর্তা এই কাজটি বাতিল করেছেন',
   systemMsgWorkerWithdrew: 'কর্মী আবেদন প্রত্যাহার করেছেন',
   chatDisabledCancelled: 'এই কাজ বা আবেদন বাতিল হওয়ায় চ্যাট বন্ধ আছে।',
+  chatDisabledDeclined: 'এই আবেদনটি প্রত্যাখ্যাত হওয়ায় চ্যাট বন্ধ আছে।',
   jobNotOpenForDecision: 'এই কাজটি আর আবেদনের জন্য খোলা নেই।',
+  partialCancelRetryMsg: 'কিছু আবেদন এখনও বাতিল হয়নি। সম্পূর্ণ করতে আবার চেষ্টা করুন।',
+  retryCancelBtn: 'বাতিল করা আবার চেষ্টা করুন',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -1609,7 +1624,10 @@ const ta: TranslationDict = {
   systemMsgEmployerCancelled: 'முதலாளி இந்த வேலையை ரத்து செய்துவிட்டார்',
   systemMsgWorkerWithdrew: 'தொழிலாளி விண்ணப்பத்தைத் திரும்பப் பெற்றார்',
   chatDisabledCancelled: 'இந்த வேலை அல்லது விண்ணப்பம் ரத்து செய்யப்பட்டதால் உரையாடல் மூடப்பட்டுள்ளது.',
+  chatDisabledDeclined: 'இந்த விண்ணப்பம் நிராகரிக்கப்பட்டதால் உரையாடல் மூடப்பட்டுள்ளது.',
   jobNotOpenForDecision: 'இந்த வேலை இனி விண்ணப்பங்களுக்குத் திறந்திருக்காது.',
+  partialCancelRetryMsg: 'சில விண்ணப்பங்கள் இன்னும் ரத்து செய்யப்படவில்லை. முடிக்க மீண்டும் முயற்சிக்கவும்.',
+  retryCancelBtn: 'ரத்து செய்வதை மீண்டும் முயற்சிக்கவும்',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',

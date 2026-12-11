@@ -82,11 +82,13 @@ export function ChatView({
     ? myJobs.find((j) => j.id === activeThread.jobId)
     : undefined;
 
-  const isCancelledApp =
+  const isDeclinedLock = relatedApp?.status === 'declined';
+  const isCancelledLock =
     relatedApp?.status === 'cancelled_by_employer' ||
     relatedApp?.status === 'withdrawn' ||
     relatedJob?.status === 'cancelled' ||
-    messages.some((m) => m.messageType === 'system');
+    relatedJob?.status === 'closed';
+  const isChatLocked = isCancelledLock || isDeclinedLock;
 
   useEffect(() => {
     if (!activeChatId) {
@@ -121,7 +123,7 @@ export function ChatView({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || isCancelledApp) return;
+    if (!activeThread || isChatLocked) return;
     const text = sanitizeText(draft, BLUEPRINT_LIMITS.CHAT_MSG_MAX);
     if (!text) return;
 
@@ -279,10 +281,14 @@ export function ChatView({
             </div>
 
             <div className="border-t border-slate-200 bg-white">
-              {isCancelledApp ? (
+              {isChatLocked ? (
                 <div className="p-3.5 sm:p-4 bg-red-50/70 text-xs font-medium text-red-800 flex items-center justify-center gap-2 text-center">
                   <Ban className="w-4 h-4 shrink-0 text-red-700" />
-                  <span>{t.chatDisabledCancelled}</span>
+                  <span>
+                    {isDeclinedLock && !isCancelledLock
+                      ? t.chatDisabledDeclined
+                      : t.chatDisabledCancelled}
+                  </span>
                 </div>
               ) : (
                 <>
