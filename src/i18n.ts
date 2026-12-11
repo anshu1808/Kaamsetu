@@ -328,6 +328,16 @@ export interface TranslationDict {
   postLocationOutOfRangeErr: string;
   verifiedLiveCityBadge: string;
   withinMaxKmHint: string;
+  offlineBannerText: string;
+  offlineLastViewedTitle: string;
+  offlineLastViewedSub: string;
+  offlineNoCachedJobs: string;
+  installAppBtn: string;
+  installIosTitle: string;
+  installIosSteps: string;
+  updateAvailableMsg: string;
+  refreshNowBtn: string;
+  dismissBtn: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -664,6 +674,16 @@ const en: TranslationDict = {
     'That place is {dist} km away, outside your {km} km live location limit. Pick a spot within {km} km.',
   verifiedLiveCityBadge: 'Live GPS city',
   withinMaxKmHint: 'Max 50 km',
+  offlineBannerText: 'You are offline — showing your last-viewed jobs saved on this device.',
+  offlineLastViewedTitle: 'Last-viewed jobs (Offline)',
+  offlineLastViewedSub: 'Reconnect to the internet to browse new nearby jobs, apply, or chat.',
+  offlineNoCachedJobs: 'No recently viewed jobs cached on this device yet.',
+  installAppBtn: 'Install app',
+  installIosTitle: 'Install KaamSetu on your phone',
+  installIosSteps: 'Tap the Share button in Safari, then choose "Add to Home Screen".',
+  updateAvailableMsg: 'New version available — tap to refresh',
+  refreshNowBtn: 'Refresh',
+  dismissBtn: 'Dismiss',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -1020,6 +1040,16 @@ const hi: TranslationDict = {
     'यह जगह {dist} किमी दूर है, जो आपकी {km} किमी की लाइव लोकेशन सीमा से बाहर है। कृपया {km} किमी के अंदर की जगह चुनें।',
   verifiedLiveCityBadge: 'लाइव GPS शहर',
   withinMaxKmHint: 'अधिकतम 50 किमी',
+  offlineBannerText: 'आप ऑफ़लाइन हैं — इस डिवाइस पर सहेजे गए आखिरी देखे गए काम दिखाए जा रहे हैं।',
+  offlineLastViewedTitle: 'आखिरी देखे गए काम (ऑफ़लाइन)',
+  offlineLastViewedSub: 'नए काम देखने, आवेदन करने या चैट करने के लिए इंटरनेट से जुड़ें।',
+  offlineNoCachedJobs: 'इस डिवाइस पर अभी तक कोई हाल ही में देखा गया काम सहेजा नहीं गया है।',
+  installAppBtn: 'ऐप इंस्टॉल करें',
+  installIosTitle: 'फोन पर KaamSetu इंस्टॉल करें',
+  installIosSteps: 'Safari में Share बटन दबाएं, फिर "Add to Home Screen" चुनें।',
+  updateAvailableMsg: 'नया संस्करण उपलब्ध है — रीफ़्रेश करने के लिए टैप करें',
+  refreshNowBtn: 'रीफ़्रेश करें',
+  dismissBtn: 'हटाएं',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -1275,6 +1305,16 @@ const mr: TranslationDict = {
     'हे ठिकाण {dist} किमी दूर आहे, जे तुमच्या {km} किमी थेट लोकेशन मर्यादेबाहेर आहे. कृपया {km} किमी आतले ठिकाण निवडा.',
   verifiedLiveCityBadge: 'थेट GPS शहर',
   withinMaxKmHint: 'कमाल 50 किमी',
+  offlineBannerText: 'तुम्ही ऑफलाइन आहात — या डिव्हाइसवर जतन केलेली शेवटची पाहिलेली कामे दाखवत आहोत.',
+  offlineLastViewedTitle: 'शेवटची पाहिलेली कामे (ऑफलाइन)',
+  offlineLastViewedSub: 'नवीन जवळची कामे पाहण्यासाठी, अर्ज करण्यासाठी किंवा चॅटसाठी इंटरनेट सुरू करा.',
+  offlineNoCachedJobs: 'या डिव्हाइसवर अद्याप कोणतीही नुकतीच पाहिलेली कामे जतन केलेली नाहीत.',
+  installAppBtn: 'अ‍ॅप इंस्टॉल करा',
+  installIosTitle: 'फोनवर KaamSetu इंस्टॉल करा',
+  installIosSteps: 'Safari मधील Share बटणावर टॅप करा आणि नंतर "Add to Home Screen" निवडा.',
+  updateAvailableMsg: 'नवीन आवृत्ती उपलब्ध आहे — रीफ्रेश करण्यासाठी टॅप करा',
+  refreshNowBtn: 'रीफ्रेश करा',
+  dismissBtn: 'बंद करा',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -1530,6 +1570,16 @@ const bn: TranslationDict = {
     'এই জায়গাটি {dist} কিমি দূরে, যা আপনার {km} কিমি লাইভ লোকেশন সীমার বাইরে। {km} কিমির মধ্যে একটি জায়গা বেছে নিন।',
   verifiedLiveCityBadge: 'লাইভ GPS শহর',
   withinMaxKmHint: 'সর্বোচ্চ 50 কিমি',
+  offlineBannerText: 'আপনি অফলাইনে আছেন — এই ডিভাইসে সংরক্ষিত শেষ দেখা কাজগুলি দেখানো হচ্ছে।',
+  offlineLastViewedTitle: 'শেষ দেখা কাজগুলি (অফলাইন)',
+  offlineLastViewedSub: 'কাছের নতুন কাজ দেখতে, আবেদন করতে বা চ্যাট করতে ইন্টারনেটে যুক্ত হন।',
+  offlineNoCachedJobs: 'এই ডিভাইসে এখনও সম্প্রতি দেখা কোনো কাজ সংরক্ষিত নেই।',
+  installAppBtn: 'অ্যাপ ইনস্টল করুন',
+  installIosTitle: 'ফোনে KaamSetu ইনস্টল করুন',
+  installIosSteps: 'Safari-তে Share বোতামে ট্যাপ করুন, তারপর "Add to Home Screen" বেছে নিন।',
+  updateAvailableMsg: 'নতুন সংস্করণ এসেছে — রিফ্রেশ করতে ট্যাপ করুন',
+  refreshNowBtn: 'রিফ্রেশ করুন',
+  dismissBtn: 'বাতিল করুন',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -1785,6 +1835,16 @@ const ta: TranslationDict = {
     'இந்த இடம் {dist} கி.மீ தொலைவில் உள்ளது; இது உங்கள் {km} கி.மீ நேரலை இட வரம்பிற்கு வெளியே உள்ளது. {km} கி.மீக்குள் உள்ள இடத்தைத் தேர்ந்தெடுக்கவும்.',
   verifiedLiveCityBadge: 'நேரலை GPS நகரம்',
   withinMaxKmHint: 'அதிகபட்சம் 50 கி.மீ',
+  offlineBannerText: 'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள் — இந்தச் சாதனத்தில் சேமிக்கப்பட்ட கடைசியாகப் பார்த்த வேலைகள் காட்டப்படுகின்றன.',
+  offlineLastViewedTitle: 'கடைசியாகப் பார்த்த வேலைகள் (ஆஃப்லைன்)',
+  offlineLastViewedSub: 'புதிய அருகிலுள்ள வேலைகளைப் பார்க்க, விண்ணப்பிக்க அல்லது அரட்டை செய்ய இணையத்துடன் இணையுங்கள்.',
+  offlineNoCachedJobs: 'இந்தச் சாதனத்தில் சமீபத்தில் பார்த்த வேலைகள் எதுவும் இன்னும் சேமிக்கப்படவில்லை.',
+  installAppBtn: 'ஆப்பை நிறுவு',
+  installIosTitle: 'உங்கள் ஃபோனில் KaamSetu-வை நிறுவுங்கள்',
+  installIosSteps: 'Safari-யில் Share பொத்தானைத் தட்டி, பின்னர் "Add to Home Screen"-ஐத் தேர்ந்தெடுக்கவும்.',
+  updateAvailableMsg: 'புதிய பதிப்பு உள்ளது — புதுப்பிக்கத் தட்டவும்',
+  refreshNowBtn: 'புதுப்பி',
+  dismissBtn: 'மூடு',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',

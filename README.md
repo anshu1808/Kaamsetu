@@ -41,3 +41,13 @@ For server-side geohash range queries on `jobs`, create the following composite 
 - **Worker Remove & Archive**: On the **Work Board**, workers can remove unwanted job cards into an **Archived** list (persisted in owner-only `/users/{userId}/archivedJobs/{jobId}` for signed-in users and `localStorage` for guests) with an immediate **Undo** toast banner, and inspect or **Restore** archived jobs anytime from the **Archived** drawer on the Work Board or **My Activity**.
 - **Partial Auto-Fill & Cancel/Erase Assistant**: The voice/text **AI Form Assistant** and **AI Quick-Fill** accept partial details (including short descriptions or follow-ups like `"add 2 days"`), immediately fill only the mentioned fields into the open form boxes without wiping prior entries, and include **Cancel & Erase Added** / **Clear All Boxes** actions to revert or wipe form inputs cleanly mid-flow.
 
+## PWA & Offline Support
+
+- **Web App Manifest & Icons**: `public/manifest.webmanifest` defines KaamSetu (`display: "standalone"`, teal `#0f766e` theme, `192x192`, `512x512`, and safe-padded `maskable` 512x512 PNG icons, plus `apple-touch-icon.png` and `icon.svg`), linked in `index.html`.
+- **Service Worker & Cache Isolation (`src/sw.ts`)**: Precaches the app shell and webfont assets, stores up to 20 **last-viewed public job summaries** in dedicated Cache Storage (`kaamsetu-last-viewed-jobs-v1` + `localStorage` fallback) for offline viewing, and enforces `NetworkOnly` for all `/api/*`, `firestore.googleapis.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, and Firebase endpoints.
+- **Offline, Install & Update UX**: Displays a live offline banner and **Last-viewed jobs (Offline)** board view when `navigator.onLine` is false, renders an in-app **Install app** button (handling `beforeinstallprompt` and iOS Safari instructions), and prompts users with **New version available — tap to refresh** on service worker updates.
+
+## Production Build & Docker
+
+- **Development-Only Test Seeding**: `handleSeedTestJobs` in `ActivityView.tsx` is strictly gated by `import.meta.env.DEV` so test job seeding never executes or appears in production builds.
+- **Container Deployment**: Package `kaamsetu` builds via `npm run build` and runs with `NODE_ENV=production` listening on `PORT` (default `3000`) using the included `Dockerfile` (`node:22-slim`, `npm ci`, `npm run build`, `npm start`).

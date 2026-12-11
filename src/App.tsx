@@ -84,6 +84,18 @@ import { formatLocalYyyyMmDd, formatWage, sanitizeText } from './utils/dates';
 import { computeDistanceKm, getGeohashBounds } from './utils/geo';
 import { saveFieldHistory } from './utils/inputHistory';
 import { AutocompleteInput } from './components/AutocompleteInput';
+import { useOnlineStatus, usePWAUpdate } from './hooks/usePWA';
+import {
+  OfflineBanner,
+  PWAInstallButton,
+  PWAUpdatePrompt,
+} from './components/PWAPrompts';
+import {
+  cacheBrowsedJobsSnapshot,
+  CachedOfflineJob,
+  cacheLastViewedJob,
+  readLastViewedJobs,
+} from './services/offlineJobsCache';
 
 const LOCAL_ARCHIVE_STORAGE_KEY = 'kaamsetu_local_archived_jobs_v1';
 
@@ -198,6 +210,14 @@ export default function App() {
   const [nearbyJobs, setNearbyJobs] = useState<JobPosting[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [indexWarningUrl, setIndexWarningUrl] = useState<string | null>(null);
+
+  const isOnline = useOnlineStatus();
+  const { needRefresh, updateApp, dismissUpdate } = usePWAUpdate();
+  const [cachedOfflineJobs, setCachedOfflineJobs] = useState<CachedOfflineJob[]>([]);
+
+  useEffect(() => {
+    void readLastViewedJobs().then(setCachedOfflineJobs);
+  }, [isOnline]);
 
   const handleLanguageChange = (lang: LanguageCode) => {
     setLanguage(lang);
@@ -329,12 +349,12 @@ export default function App() {
     }
   }, [authReady]);
 
-  // Close job details modal if live location access is unavailable or revoked
+  // Close job details modal if online and live location access is unavailable or revoked
   useEffect(() => {
-    if (!workerCoords && detailsJob) {
+    if (isOnline && !workerCoords && detailsJob) {
       setDetailsJob(null);
     }
-  }, [workerCoords, detailsJob]);
+  }, [isOnline, workerCoords, detailsJob]);
 
   useEffect(() => {
     if (!authReady || !uid) return;
@@ -691,6 +711,18 @@ export default function App() {
     archivedJobIds,
   ]);
 
+  useEffect(() => {
+    if (isOnline && filteredJobs.length > 0) {
+      void cacheBrowsedJobsSnapshot(filteredJobs).then(setCachedOfflineJobs);
+    }
+  }, [isOnline, filteredJobs]);
+
+  const handleOpenJobDetails = useCallback((target: JobPosting, revealPhone = false) => {
+    setAutoRevealDetailsPhone(revealPhone);
+    setDetailsJob(target);
+    void cacheLastViewedJob(target).then(setCachedOfflineJobs);
+  }, []);
+
   const openChatThread = async (params: {
     jobId: string;
     jobTitle: string;
@@ -943,8 +975,7 @@ export default function App() {
         workerName: profile.displayName || user.displayName || user.email || 'Worker',
       });
     } else if (action.type === 'call') {
-      setAutoRevealDetailsPhone(true);
-      setDetailsJob(job);
+      handleOpenJobDetails(job, true);
     } else if (action.type === 'save') {
       if (!savedJobIds.has(job.id)) {
         handleToggleSaveJob(job);
@@ -1107,39 +1138,44 @@ export default function App() {
             </div>
           </div>
 
-          {user && (
-            <div className="flex items-center gap-4 text-xs text-slate-600">
-              {profile && (
-                <span>
-                  <strong className="text-teal-800">
-                    {profile.role === 'shopper' ? t.shopperModeBadge : t.workerModeBadge}
-                  </strong>{' '}
-                  · <strong className="text-slate-800">{profile.city}</strong>
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => setOnboardingOpen(true)}
-                className="font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap"
-              >
-                {profile?.role === 'shopper'
-                  ? t.switchToWorkerBtn
-                  : profile?.role === 'worker'
-                    ? t.switchToShopperBtn
-                    : t.switchRoleBtn}
-              </button>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>{t.signOut}</span>
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+            <PWAInstallButton t={t} />
+            {user && (
+              <>
+                {profile && (
+                  <span>
+                    <strong className="text-teal-800">
+                      {profile.role === 'shopper' ? t.shopperModeBadge : t.workerModeBadge}
+                    </strong>{' '}
+                    · <strong className="text-slate-800">{profile.city}</strong>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setOnboardingOpen(true)}
+                  className="font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap"
+                >
+                  {profile?.role === 'shopper'
+                    ? t.switchToWorkerBtn
+                    : profile?.role === 'worker'
+                      ? t.switchToShopperBtn
+                      : t.switchRoleBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>{t.signOut}</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
+
+      {!isOnline && <OfflineBanner t={t} />}
 
       {/* Main Content */}
       {!authReady ? (
@@ -1385,6 +1421,66 @@ export default function App() {
                   </div>
 
                   {!workerCoords ? (
+                    !isOnline ? (
+                      <div className="space-y-4">
+                        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-2">
+                          <h2 className="text-lg font-bold text-slate-900">
+                            {t.offlineLastViewedTitle}
+                          </h2>
+                          <p className="text-xs sm:text-sm text-slate-600">
+                            {t.offlineLastViewedSub}
+                          </p>
+                        </div>
+                        {cachedOfflineJobs.length === 0 ? (
+                          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-600">
+                            {t.offlineNoCachedJobs}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                            {cachedOfflineJobs.map((cached) => {
+                              const asJob: JobPosting = {
+                                ...cached,
+                                contactPhone: '',
+                                createdAt: cached.viewedAt,
+                                updatedAt: cached.viewedAt,
+                              };
+                              return (
+                                <JobCard
+                                  key={cached.id}
+                                  job={asJob}
+                                  distanceKm={null}
+                                  currentUid={user?.uid || null}
+                                  language={language}
+                                  autoTranslate={false}
+                                  application={myApplications.find((a) => a.jobId === cached.id)}
+                                  isSaved={savedJobIds.has(cached.id)}
+                                  t={t}
+                                  onApply={(target) => {
+                                    if (!user) {
+                                      openAuthForJobAction(t.signInReasonApply, 'apply', target);
+                                    } else {
+                                      setApplyTargetJob(target);
+                                    }
+                                  }}
+                                  onAskSafety={(target) => {
+                                    setHelperJobContext(target);
+                                    setHelperOpen(true);
+                                  }}
+                                  onToggleSave={handleToggleSaveJob}
+                                  onViewDetails={(target) => handleOpenJobDetails(target, false)}
+                                  onRequireAuth={(reason, action, target) =>
+                                    openAuthForJobAction(reason, action, target)
+                                  }
+                                  onCloseRecruitment={handleCloseRecruitment}
+                                  onArchive={handleArchiveJob}
+                                  onChat={() => {}}
+                                />
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
                     <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center max-w-2xl mx-auto space-y-4">
                       <div className="w-14 h-14 rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center mx-auto">
                         <LocateFixed className="w-7 h-7 text-teal-700" />
@@ -1431,6 +1527,7 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                    )
                   ) : (
                     <>
                       {/* Clean Dropdown Filter Toolbar (Search + Work Type + Pay Basis + Work Date) */}
@@ -1684,6 +1781,69 @@ export default function App() {
                           ))}
                         </div>
                       ) : filteredJobs.length === 0 ? (
+                        !isOnline && cachedOfflineJobs.length > 0 ? (
+                          <div className="space-y-4">
+                            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
+                              <h2 className="text-base font-bold text-slate-900">
+                                {t.offlineLastViewedTitle}
+                              </h2>
+                              <p className="text-xs text-slate-600">{t.offlineLastViewedSub}</p>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                              {cachedOfflineJobs.map((cached) => {
+                                const asJob: JobPosting = {
+                                  ...cached,
+                                  contactPhone: '',
+                                  createdAt: cached.viewedAt,
+                                  updatedAt: cached.viewedAt,
+                                };
+                                const dist =
+                                  workerCoords &&
+                                  typeof cached.lat === 'number' &&
+                                  typeof cached.lng === 'number'
+                                    ? computeDistanceKm(
+                                        workerCoords.lat,
+                                        workerCoords.lng,
+                                        cached.lat,
+                                        cached.lng
+                                      )
+                                    : null;
+                                return (
+                                  <JobCard
+                                    key={cached.id}
+                                    job={asJob}
+                                    distanceKm={dist}
+                                    currentUid={user?.uid || null}
+                                    language={language}
+                                    autoTranslate={false}
+                                    application={myApplications.find((a) => a.jobId === cached.id)}
+                                    isSaved={savedJobIds.has(cached.id)}
+                                    t={t}
+                                    onApply={(target) => {
+                                      if (!user) {
+                                        openAuthForJobAction(t.signInReasonApply, 'apply', target);
+                                      } else {
+                                        setApplyTargetJob(target);
+                                      }
+                                    }}
+                                    onAskSafety={(target) => {
+                                      setHelperJobContext(target);
+                                      setHelperOpen(true);
+                                    }}
+                                    onToggleSave={handleToggleSaveJob}
+                                    onViewDetails={(target) => handleOpenJobDetails(target, false)}
+                                    onRequireAuth={(reason, action, target) =>
+                                      openAuthForJobAction(reason, action, target)
+                                    }
+                                    onCloseRecruitment={handleCloseRecruitment}
+                                    onArchive={handleArchiveJob}
+                                    onChat={() => {}}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : (
                         <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center max-w-xl mx-auto">
                           <MapPin className="w-8 h-8 text-slate-400 mx-auto mb-3" />
                           <h2 className="text-lg font-bold text-slate-900">
@@ -1717,6 +1877,7 @@ export default function App() {
                             )}
                           </div>
                         </div>
+                        )
                       ) : viewMode === 'map' ? (
                         <JobsMapView
                           jobs={filteredJobs}
@@ -1740,10 +1901,7 @@ export default function App() {
                             setHelperOpen(true);
                           }}
                           onToggleSave={handleToggleSaveJob}
-                          onViewDetails={(target) => {
-                            setAutoRevealDetailsPhone(false);
-                            setDetailsJob(target);
-                          }}
+                          onViewDetails={(target) => handleOpenJobDetails(target, false)}
                           onRequireAuth={(reason, action, target) =>
                             openAuthForJobAction(reason, action, target)
                           }
@@ -1795,10 +1953,7 @@ export default function App() {
                                   setHelperOpen(true);
                                 }}
                                 onToggleSave={handleToggleSaveJob}
-                                onViewDetails={(target) => {
-                                  setAutoRevealDetailsPhone(false);
-                                  setDetailsJob(target);
-                                }}
+                                onViewDetails={(target) => handleOpenJobDetails(target, false)}
                                 onRequireAuth={(reason, action, target) =>
                                   openAuthForJobAction(reason, action, target)
                                 }
@@ -2177,6 +2332,14 @@ export default function App() {
           handleOpenAuth('worker', t.signInToConnect);
         }}
       />
+
+      {needRefresh && (
+        <PWAUpdatePrompt
+          t={t}
+          onRefresh={() => void updateApp()}
+          onDismiss={dismissUpdate}
+        />
+      )}
     </div>
   );
 }

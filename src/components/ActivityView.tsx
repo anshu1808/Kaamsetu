@@ -190,6 +190,7 @@ export function ActivityView({
   };
 
   const handleSeedTestJobs = async () => {
+    if (!import.meta.env.DEV) return;
     setSeedMessage(null);
     if (!liveGpsCoords) {
       setSeedMessage(t.liveLocationPostRequiredErr);
@@ -328,19 +329,21 @@ export function ActivityView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-slate-900">{t.myPostedJobs}</h2>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={seeding}
-                onClick={handleSeedTestJobs}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-50 rounded-lg whitespace-nowrap"
-              >
-                {seeding ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                ) : (
-                  <Database className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span>{t.seedRealTestJobsBtn}</span>
-              </button>
+              {import.meta.env.DEV && (
+                <button
+                  type="button"
+                  disabled={seeding}
+                  onClick={handleSeedTestJobs}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-50 rounded-lg whitespace-nowrap"
+                >
+                  {seeding ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Database className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>{t.seedRealTestJobsBtn}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onGoToPost}
@@ -351,7 +354,7 @@ export function ActivityView({
             </div>
           </div>
 
-          {seedMessage && (
+          {import.meta.env.DEV && seedMessage && (
             <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs font-medium text-teal-900">
               {seedMessage}
             </div>
