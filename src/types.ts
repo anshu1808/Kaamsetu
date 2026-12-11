@@ -25,7 +25,12 @@ export type ScheduleType =
 
 export type JobStatus = 'open' | 'filled' | 'closed' | 'cancelled';
 
-export type ApplicationStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';
+export type ApplicationStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'withdrawn'
+  | 'cancelled_by_employer';
 
 export type CancelledBy = 'worker' | 'employer';
 
@@ -150,6 +155,7 @@ export interface JobApplication {
   id: string;
   jobId: string;
   jobTitle: string;
+  jobCategory?: JobCategory;
   employerId: string;
   employerName: string;
   workerId: string;
@@ -183,5 +189,6 @@ export interface ChatMessage {
   senderId: string;
   senderName: string;
   text: string;
+  messageType?: 'text' | 'system';
   createdAt?: unknown;
 }

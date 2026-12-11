@@ -297,6 +297,12 @@ export interface TranslationDict {
   keepJobBtn: string;
   cancelledByWorkerLabel: string;
   cancelledByEmployerLabel: string;
+  cancelledByEmployerBadge: string;
+  findSimilarNearbyBtn: string;
+  systemMsgEmployerCancelled: string;
+  systemMsgWorkerWithdrew: string;
+  chatDisabledCancelled: string;
+  jobNotOpenForDecision: string;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -597,6 +603,12 @@ const en: TranslationDict = {
   keepJobBtn: 'Keep Job',
   cancelledByWorkerLabel: 'Withdrawn by worker',
   cancelledByEmployerLabel: 'Cancelled by employer',
+  cancelledByEmployerBadge: 'Job cancelled by employer',
+  findSimilarNearbyBtn: 'Find similar nearby jobs',
+  systemMsgEmployerCancelled: 'The employer cancelled this job',
+  systemMsgWorkerWithdrew: 'The worker withdrew',
+  chatDisabledCancelled: 'Chat is closed because this job or application was cancelled.',
+  jobNotOpenForDecision: 'Job is no longer open for applications.',
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -917,6 +929,12 @@ const hi: TranslationDict = {
   keepJobBtn: 'काम चालू रखें',
   cancelledByWorkerLabel: 'मज़दूर ने वापस लिया',
   cancelledByEmployerLabel: 'दुकानदार ने रद्द किया',
+  cancelledByEmployerBadge: 'नियोक्ता द्वारा काम रद्द किया गया',
+  findSimilarNearbyBtn: 'पास के ऐसे ही काम खोजें',
+  systemMsgEmployerCancelled: 'नियोक्ता ने यह काम रद्द कर दिया',
+  systemMsgWorkerWithdrew: 'कामगार ने आवेदन वापस ले लिया',
+  chatDisabledCancelled: 'यह काम या आवेदन रद्द होने के कारण चैट बंद है।',
+  jobNotOpenForDecision: 'यह काम अब आवेदनों के लिए खुला नहीं है।',
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -1136,6 +1154,12 @@ const mr: TranslationDict = {
   keepJobBtn: 'काम चालू ठेवा',
   cancelledByWorkerLabel: 'कामगाराने मागे घेतले',
   cancelledByEmployerLabel: 'दुकानदाराने रद्द केले',
+  cancelledByEmployerBadge: 'मालकाने काम रद्द केले',
+  findSimilarNearbyBtn: 'जवळचे असेच काम शोधा',
+  systemMsgEmployerCancelled: 'मालकाने हे काम रद्द केले आहे',
+  systemMsgWorkerWithdrew: 'कामगाराने अर्ज मागे घेतला',
+  chatDisabledCancelled: 'हे काम किंवा अर्ज रद्द झाल्यामुळे चॅट बंद आहे.',
+  jobNotOpenForDecision: 'हे काम आता अर्जांसाठी खुले नाही.',
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -1355,6 +1379,12 @@ const bn: TranslationDict = {
   keepJobBtn: 'কাজ চালু রাখুন',
   cancelledByWorkerLabel: 'কর্মী তুলে নিয়েছেন',
   cancelledByEmployerLabel: 'দোকানদার বাতিল করেছেন',
+  cancelledByEmployerBadge: 'নিয়োগকর্তা কাজটি বাতিল করেছেন',
+  findSimilarNearbyBtn: 'কাছাকাছি এমন আরও কাজ খুঁজুন',
+  systemMsgEmployerCancelled: 'নিয়োগকর্তা এই কাজটি বাতিল করেছেন',
+  systemMsgWorkerWithdrew: 'কর্মী আবেদন প্রত্যাহার করেছেন',
+  chatDisabledCancelled: 'এই কাজ বা আবেদন বাতিল হওয়ায় চ্যাট বন্ধ আছে।',
+  jobNotOpenForDecision: 'এই কাজটি আর আবেদনের জন্য খোলা নেই।',
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -1574,6 +1604,12 @@ const ta: TranslationDict = {
   keepJobBtn: 'வேலையைத் தொடரவும்',
   cancelledByWorkerLabel: 'தொழிலாளர் திரும்பப் பெற்றார்',
   cancelledByEmployerLabel: 'கடைக்காரர் ரத்து செய்தார்',
+  cancelledByEmployerBadge: 'முதலாளி வேலையை ரத்து செய்தார்',
+  findSimilarNearbyBtn: 'அருகிலுள்ள இதே போன்ற வேலைகளைத் தேடு',
+  systemMsgEmployerCancelled: 'முதலாளி இந்த வேலையை ரத்து செய்துவிட்டார்',
+  systemMsgWorkerWithdrew: 'தொழிலாளி விண்ணப்பத்தைத் திரும்பப் பெற்றார்',
+  chatDisabledCancelled: 'இந்த வேலை அல்லது விண்ணப்பம் ரத்து செய்யப்பட்டதால் உரையாடல் மூடப்பட்டுள்ளது.',
+  jobNotOpenForDecision: 'இந்த வேலை இனி விண்ணப்பங்களுக்குத் திறந்திருக்காது.',
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',

@@ -10,10 +10,21 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { ArrowLeft, MessageSquare, Send } from 'lucide-react';
+import { ArrowLeft, Ban, MessageSquare, Send } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
-import { BLUEPRINT_LIMITS, ChatMessage, ChatThread, LanguageCode } from '../types';
+import {
+  EMPLOYER_CANCEL_MSG_PREFIX,
+  WORKER_WITHDREW_MSG_PREFIX,
+} from '../services/cancellation';
+import {
+  BLUEPRINT_LIMITS,
+  ChatMessage,
+  ChatThread,
+  JobApplication,
+  JobPosting,
+  LanguageCode,
+} from '../types';
 import { sanitizeText } from '../utils/dates';
 import { VoiceMicButton } from './VoiceMicButton';
 
@@ -23,8 +34,23 @@ interface ChatViewProps {
   language?: LanguageCode;
   threads: ChatThread[];
   activeChatId: string | null;
+  myApplications?: JobApplication[];
+  incomingApplications?: JobApplication[];
+  myJobs?: JobPosting[];
   t: TranslationDict;
   onSelectChat: (chatId: string | null) => void;
+}
+
+function formatLocalizedSystemText(text: string, t: TranslationDict): string {
+  if (text.startsWith(EMPLOYER_CANCEL_MSG_PREFIX)) {
+    const suffix = text.slice(EMPLOYER_CANCEL_MSG_PREFIX.length);
+    return `${t.systemMsgEmployerCancelled}${suffix}`;
+  }
+  if (text.startsWith(WORKER_WITHDREW_MSG_PREFIX)) {
+    const suffix = text.slice(WORKER_WITHDREW_MSG_PREFIX.length);
+    return `${t.systemMsgWorkerWithdrew}${suffix}`;
+  }
+  return text;
 }
 
 export function ChatView({
@@ -33,6 +59,9 @@ export function ChatView({
   language = 'en',
   threads,
   activeChatId,
+  myApplications = [],
+  incomingApplications = [],
+  myJobs = [],
   t,
   onSelectChat,
 }: ChatViewProps) {
@@ -43,6 +72,21 @@ export function ChatView({
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const activeThread = threads.find((th) => th.id === activeChatId) || null;
+
+  const relatedApp = activeThread
+    ? [...myApplications, ...incomingApplications].find(
+        (a) => a.jobId === activeThread.jobId && a.workerId === activeThread.workerId
+      )
+    : undefined;
+  const relatedJob = activeThread
+    ? myJobs.find((j) => j.id === activeThread.jobId)
+    : undefined;
+
+  const isCancelledApp =
+    relatedApp?.status === 'cancelled_by_employer' ||
+    relatedApp?.status === 'withdrawn' ||
+    relatedJob?.status === 'cancelled' ||
+    messages.some((m) => m.messageType === 'system');
 
   useEffect(() => {
     if (!activeChatId) {
@@ -77,7 +121,7 @@ export function ChatView({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread) return;
+    if (!activeThread || isCancelledApp) return;
     const text = sanitizeText(draft, BLUEPRINT_LIMITS.CHAT_MSG_MAX);
     if (!text) return;
 
@@ -91,6 +135,7 @@ export function ChatView({
         senderId: uid,
         senderName: sanitizeText(displayName, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
         text,
+        messageType: 'text',
         createdAt: serverTimestamp(),
       });
     } catch (err) {
@@ -154,7 +199,9 @@ export function ChatView({
                   {thread.jobTitle}
                 </div>
                 {thread.lastMessage && (
-                  <p className="text-xs text-slate-500 truncate mt-1">{thread.lastMessage}</p>
+                  <p className="text-xs text-slate-500 truncate mt-1">
+                    {formatLocalizedSystemText(thread.lastMessage, t)}
+                  </p>
                 )}
               </button>
             );
@@ -195,6 +242,21 @@ export function ChatView({
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 bg-slate-50/60">
               {messages.map((msg) => {
+                const isSystem =
+                  msg.messageType === 'system' ||
+                  msg.text.startsWith(EMPLOYER_CANCEL_MSG_PREFIX) ||
+                  msg.text.startsWith(WORKER_WITHDREW_MSG_PREFIX);
+                if (isSystem) {
+                  return (
+                    <div key={msg.id} className="flex justify-center my-1">
+                      <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-800 text-center max-w-[90%]">
+                        <Ban className="w-3.5 h-3.5 shrink-0 text-red-700" />
+                        <span>{formatLocalizedSystemText(msg.text, t)}</span>
+                      </div>
+                    </div>
+                  );
+                }
+
                 const mine = msg.senderId === uid;
                 return (
                   <div
@@ -217,39 +279,48 @@ export function ChatView({
             </div>
 
             <div className="border-t border-slate-200 bg-white">
-              {voiceNoteError && (
-                <div className="px-4 pt-2 text-xs text-red-700">{voiceNoteError}</div>
+              {isCancelledApp ? (
+                <div className="p-3.5 sm:p-4 bg-red-50/70 text-xs font-medium text-red-800 flex items-center justify-center gap-2 text-center">
+                  <Ban className="w-4 h-4 shrink-0 text-red-700" />
+                  <span>{t.chatDisabledCancelled}</span>
+                </div>
+              ) : (
+                <>
+                  {voiceNoteError && (
+                    <div className="px-4 pt-2 text-xs text-red-700">{voiceNoteError}</div>
+                  )}
+                  <form
+                    onSubmit={handleSend}
+                    className="p-3 sm:p-4 flex items-center gap-2"
+                  >
+                    <VoiceMicButton
+                      language={language}
+                      t={t}
+                      onTranscript={(spoken) => {
+                        setVoiceNoteError(null);
+                        setDraft((prev) => (prev ? `${prev} ${spoken}` : spoken));
+                      }}
+                      onUnsupported={(msg) => setVoiceNoteError(msg)}
+                    />
+                    <input
+                      type="text"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      maxLength={BLUEPRINT_LIMITS.CHAT_MSG_MAX}
+                      placeholder={t.typeMessage}
+                      className="flex-1 min-w-0 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sending || !draft.trim()}
+                      className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>{t.sendBtn}</span>
+                    </button>
+                  </form>
+                </>
               )}
-              <form
-                onSubmit={handleSend}
-                className="p-3 sm:p-4 flex items-center gap-2"
-              >
-                <VoiceMicButton
-                  language={language}
-                  t={t}
-                  onTranscript={(spoken) => {
-                    setVoiceNoteError(null);
-                    setDraft((prev) => (prev ? `${prev} ${spoken}` : spoken));
-                  }}
-                  onUnsupported={(msg) => setVoiceNoteError(msg)}
-                />
-                <input
-                  type="text"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  maxLength={BLUEPRINT_LIMITS.CHAT_MSG_MAX}
-                  placeholder={t.typeMessage}
-                  className="flex-1 min-w-0 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !draft.trim()}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{t.sendBtn}</span>
-                </button>
-              </form>
             </div>
           </>
         )}
@@ -257,3 +328,4 @@ export function ChatView({
     </div>
   );
 }
+

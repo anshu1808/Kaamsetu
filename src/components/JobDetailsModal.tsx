@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import {
   Bookmark,
   Calendar,
@@ -17,8 +17,9 @@ import {
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
+import { withdrawApplicationAtomically } from '../services/cancellation';
 import { BLUEPRINT_LIMITS, JobApplication, JobContactInfo, JobPosting, LanguageCode } from '../types';
-import { buildGoogleCalendarUrl, formatDateRangeLabel, formatWage, sanitizeText } from '../utils/dates';
+import { buildGoogleCalendarUrl, formatDateRangeLabel, formatWage } from '../utils/dates';
 import { formatDistanceKm } from '../utils/geo';
 import { speakTextAloud, stopSpeechPlayback } from '../utils/speechPlayer';
 import { GatedJobAction } from './JobCard';
@@ -27,6 +28,7 @@ interface JobDetailsModalProps {
   job: JobPosting | null;
   distanceKm?: number | null;
   currentUid: string | null;
+  currentDisplayName?: string;
   language?: LanguageCode;
   application?: JobApplication;
   isSaved?: boolean;
@@ -45,6 +47,7 @@ export function JobDetailsModal({
   job,
   distanceKm,
   currentUid,
+  currentDisplayName = '',
   language = 'en',
   application,
   isSaved = false,
@@ -124,21 +127,16 @@ export function JobDetailsModal({
     (application.status === 'pending' || application.status === 'accepted');
 
   const handleWithdraw = async () => {
-    if (!application) return;
+    if (!application || !currentUid) return;
     setWithdrawing(true);
     const path = `applications/${application.id}`;
-    const cleanReason = sanitizeText(withdrawReason, BLUEPRINT_LIMITS.CANCEL_REASON_MAX);
     try {
-      const payload: Record<string, unknown> = {
-        status: 'withdrawn',
-        cancelledBy: 'worker',
-        cancelledAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (cleanReason) {
-        payload.cancelReason = cleanReason;
-      }
-      await updateDoc(doc(db, 'applications', application.id), payload);
+      await withdrawApplicationAtomically({
+        app: application,
+        uid: currentUid,
+        displayName: currentDisplayName || application.workerName,
+        reason: withdrawReason,
+      });
       setConfirmWithdraw(false);
       setWithdrawReason('');
     } catch (err) {
@@ -250,7 +248,7 @@ export function JobDetailsModal({
         {application && (
           <div
             className={`p-3 rounded-xl border text-xs space-y-1 ${
-              application.status === 'withdrawn'
+              application.status === 'withdrawn' || application.status === 'cancelled_by_employer'
                 ? 'bg-red-50 border-red-200 text-red-900'
                 : application.status === 'accepted'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
@@ -264,11 +262,13 @@ export function JobDetailsModal({
                   ? t.declinedBadge
                   : application.status === 'withdrawn'
                     ? t.withdrawnBadge
-                    : t.appliedBadge}
+                    : application.status === 'cancelled_by_employer'
+                      ? t.cancelledByEmployerBadge
+                      : t.appliedBadge}
             </div>
-            {application.status === 'withdrawn' && application.cancelReason && (
-              <p>{application.cancelReason}</p>
-            )}
+            {(application.status === 'withdrawn' ||
+              application.status === 'cancelled_by_employer') &&
+              application.cancelReason && <p>{application.cancelReason}</p>}
           </div>
         )}
 
@@ -456,7 +456,7 @@ export function JobDetailsModal({
           )}
           {!isOwner && !isSampleJob && (
             <>
-              {!application && (
+              {!application && job.status === 'open' && (
                 <button
                   type="button"
                   onClick={() => {

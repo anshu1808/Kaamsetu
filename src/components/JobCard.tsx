@@ -225,6 +225,13 @@ export function JobCard({
         </span>
       );
     }
+    if (application.status === 'cancelled_by_employer') {
+      return (
+        <span className="text-xs font-semibold text-red-700">
+          {t.cancelledByEmployerBadge}
+        </span>
+      );
+    }
     return (
       <span className="text-xs font-semibold text-amber-700">
         {t.appliedBadge}
@@ -476,7 +483,7 @@ export function JobCard({
 
         {!isOwner && !isSampleJob && (
           <div className="flex items-center gap-2">
-            {!application && (
+            {!application && job.status === 'open' && (
               <button
                 type="button"
                 onClick={() => {

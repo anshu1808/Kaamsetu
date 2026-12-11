@@ -295,6 +295,10 @@
           "minLength": 1,
           "maxLength": 100
         },
+        "jobCategory": {
+          "type": "string",
+          "enum": ["shop_helper", "loading", "delivery", "cleaning", "festival_staff", "sales", "packaging", "kitchen", "security", "other"]
+        },
         "employerId": {
           "type": "string",
           "minLength": 1,
@@ -327,7 +331,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["pending", "accepted", "declined", "withdrawn"]
+          "enum": ["pending", "accepted", "declined", "withdrawn", "cancelled_by_employer"]
         },
         "cancelReason": {
           "type": "string",
@@ -454,6 +458,10 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 600
+        },
+        "messageType": {
+          "type": "string",
+          "enum": ["text", "system"]
         },
         "createdAt": {
           "type": "string",

@@ -56,6 +56,7 @@ export function ApplyModal({
         await setDoc(doc(db, 'applications', appId), {
           jobId: job.id,
           jobTitle: sanitizeText(job.title, BLUEPRINT_LIMITS.JOB_TITLE_MAX),
+          jobCategory: job.category,
           employerId: job.employerId,
           employerName: sanitizeText(job.employerName, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
           workerId,

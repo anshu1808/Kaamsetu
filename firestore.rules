@@ -154,20 +154,21 @@ service cloud.firestore {
           'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'jobId', 'jobTitle', 'employerId', 'employerName',
+          'jobId', 'jobTitle', 'jobCategory', 'employerId', 'employerName',
           'workerId', 'workerName', 'workerPhone', 'workerNote',
           'status', 'cancelReason', 'cancelledBy', 'cancelledAt',
           'createdAt', 'updatedAt'
         ])
         && data.jobId is string && isValidId(data.jobId)
         && data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 100
+        && (!('jobCategory' in data) || data.jobCategory in ['shop_helper', 'loading', 'delivery', 'cleaning', 'festival_staff', 'sales', 'packaging', 'kitchen', 'security', 'other'])
         && data.employerId is string && isValidId(data.employerId)
         && data.employerName is string && data.employerName.size() >= 1 && data.employerName.size() <= 80
         && data.workerId is string && isValidId(data.workerId)
         && data.workerName is string && data.workerName.size() >= 1 && data.workerName.size() <= 80
         && data.workerPhone is string && data.workerPhone.size() <= 20
         && data.workerNote is string && data.workerNote.size() <= 400
-        && data.status in ['pending', 'accepted', 'declined', 'withdrawn']
+        && data.status in ['pending', 'accepted', 'declined', 'withdrawn', 'cancelled_by_employer']
         && (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 200))
         && (!('cancelledBy' in data) || data.cancelledBy in ['worker', 'employer'])
         && (!('cancelledAt' in data) || data.cancelledAt is timestamp)
@@ -200,10 +201,11 @@ service cloud.firestore {
 
     function isValidChatMessage(data) {
       return data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt'])
-        && data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'senderName', 'text', 'messageType', 'createdAt'])
         && data.senderId is string && isValidId(data.senderId)
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
+        && (!('messageType' in data) || data.messageType in ['text', 'system'])
         && data.createdAt is timestamp;
     }
 
@@ -502,6 +504,19 @@ service cloud.firestore {
             && existing().status == 'pending'
             && incoming().status in ['accepted', 'declined']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && exists(/databases/$(database)/documents/jobs/$(existing().jobId))
+            && get(/databases/$(database)/documents/jobs/$(existing().jobId)).data.status in ['open', 'filled']
+          )
+          ||
+          (
+            existing().employerId == request.auth.uid
+            && existing().status in ['pending', 'accepted']
+            && incoming().status == 'cancelled_by_employer'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'cancelReason', 'cancelledBy', 'cancelledAt'])
+            && (!('cancelledBy' in incoming()) || incoming().cancelledBy == 'employer')
+            && (!('cancelledAt' in incoming()) || incoming().cancelledAt == request.time)
+            && existsAfter(/databases/$(database)/documents/jobs/$(existing().jobId))
+            && getAfter(/databases/$(database)/documents/jobs/$(existing().jobId)).data.status == 'cancelled'
           )
           ||
           (
@@ -581,10 +596,22 @@ service cloud.firestore {
           && isValidChatMessage(incoming())
           && incoming().senderId == request.auth.uid
           && incoming().createdAt == request.time
-          && exists(/databases/$(database)/documents/chats/$(chatId))
           && (
-            get(/databases/$(database)/documents/chats/$(chatId)).data.workerId == request.auth.uid
-            || get(/databases/$(database)/documents/chats/$(chatId)).data.employerId == request.auth.uid
+            (
+              exists(/databases/$(database)/documents/chats/$(chatId))
+              && (
+                get(/databases/$(database)/documents/chats/$(chatId)).data.workerId == request.auth.uid
+                || get(/databases/$(database)/documents/chats/$(chatId)).data.employerId == request.auth.uid
+              )
+            )
+            ||
+            (
+              existsAfter(/databases/$(database)/documents/chats/$(chatId))
+              && (
+                getAfter(/databases/$(database)/documents/chats/$(chatId)).data.workerId == request.auth.uid
+                || getAfter(/databases/$(database)/documents/chats/$(chatId)).data.employerId == request.auth.uid
+              )
+            )
           );
 
         allow update, delete: if false;

@@ -1956,6 +1956,14 @@ export default function App() {
                       workerName: app.workerName,
                     })
                   }
+                  onFindSimilarJobs={(app) => {
+                    setSearchQuery('');
+                    setCategoryFilter(app.jobCategory || 'all');
+                    if (workerCoords) {
+                      setNearbyActive(true);
+                    }
+                    setActiveTab('board');
+                  }}
                   onGoToPost={() => setActiveTab('post')}
                   onGoToBoard={() => setActiveTab('board')}
                 />
@@ -1969,6 +1977,9 @@ export default function App() {
                   }
                   threads={allThreads}
                   activeChatId={activeChatId}
+                  myApplications={myApplications}
+                  incomingApplications={incomingApplications}
+                  myJobs={myJobs}
                   language={language}
                   t={t}
                   onSelectChat={setActiveChatId}
@@ -2041,6 +2052,9 @@ export default function App() {
             : null
         }
         currentUid={user?.uid || null}
+        currentDisplayName={
+          profile?.displayName || user?.displayName || user?.email || ''
+        }
         language={language}
         application={
           detailsJob
