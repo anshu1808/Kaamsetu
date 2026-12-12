@@ -42,6 +42,18 @@
           "type": "string",
           "enum": ["shop_helper", "loading", "delivery", "cleaning", "festival_staff", "sales", "packaging", "kitchen", "security", "other"]
         },
+        "dpdpConsentAccepted": {
+          "type": "boolean"
+        },
+        "dpdpConsentAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dpdpConsentVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -612,12 +624,204 @@
         }
       },
       "required": ["uid", "windowStart", "count", "updatedAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "Report submitted by a verified user against a suspicious job posting or user (e.g. advance-fee scam, fake job, harassment).",
+      "type": "object",
+      "properties": {
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["job", "user"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetJobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportedUserId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["advance_fee_scam", "fake_job", "abusive_behavior", "harassment", "wrong_info", "spam", "other"]
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Account blocked by the owner so its jobs and chat messages are hidden.",
+      "type": "object",
+      "properties": {
+        "blockedUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "blockedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["blockedUid", "blockedName", "createdAt"]
+    },
+    "BlockedJob": {
+      "title": "BlockedJob",
+      "description": "Specific job hidden/blocked by a user.",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["jobId", "jobTitle", "shopName", "createdAt"]
+    },
+    "WorkRating": {
+      "title": "WorkRating",
+      "description": "1-5 star post-job rating with quick tags submitted between verified job participants after a job ends.",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "applicationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "raterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "raterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "raterRole": {
+          "type": "string",
+          "enum": ["worker", "shopper"]
+        },
+        "rateeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rateeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rateeRole": {
+          "type": "string",
+          "enum": ["worker", "shopper"]
+        },
+        "stars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 4 allowed rating quick tags."
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "jobId",
+        "jobTitle",
+        "applicationId",
+        "raterId",
+        "raterName",
+        "raterRole",
+        "rateeId",
+        "rateeName",
+        "rateeRole",
+        "stars",
+        "tags",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserPublicProfile" },
-      "description": "User public profile (role, city, area, skills, preferredCategory, preferredLanguage)."
+      "description": "User public profile (role, city, area, skills, preferredCategory, preferredLanguage, DPDP consent)."
     },
     "/users/{userId}/private/info": {
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
@@ -630,6 +834,14 @@
     "/users/{userId}/archivedJobs/{jobId}": {
       "schema": { "$ref": "#/entities/ArchivedJob" },
       "description": "Owner-only archived/removed jobs that a worker can review or restore."
+    },
+    "/users/{userId}/blockedUsers/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Owner-only blocked users list."
+    },
+    "/users/{userId}/blockedJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/BlockedJob" },
+      "description": "Owner-only blocked/hidden jobs list."
     },
     "/users/{userId}/rateLimits/jobPosts": {
       "schema": { "$ref": "#/entities/DailyJobRateLimit" },
@@ -658,6 +870,14 @@
     "/chats/{chatId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Messages inside a chat thread."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AbuseReport" },
+      "description": "Abuse/scam reports submitted by verified users (reporter-readable only)."
+    },
+    "/ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/WorkRating" },
+      "description": "Verified 1-5 star post-job ratings between accepted job participants."
     }
   }
 }

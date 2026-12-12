@@ -12,12 +12,16 @@ import {
   Archive,
   Ban,
   Check,
+  CheckCircle2,
   Database,
+  Flag,
   Loader2,
   MapPin,
   MessageSquare,
   Phone,
   RotateCcw,
+  ShieldAlert,
+  Star,
   Trash2,
   Undo2,
   X,
@@ -26,16 +30,22 @@ import { buildSampleTestJobs } from '../data/sampleJobs';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
 import { cancelJobAtomically, PartialCancellationError, withdrawApplicationAtomically } from '../services/cancellation';
+import { summarizeRatingsForList } from '../services/trustSafety';
 import {
   ArchivedJob,
+  BlockedJob,
+  BlockedUser,
   BLUEPRINT_LIMITS,
   JobApplication,
   JobPosting,
   JobStatus,
   UserRole,
+  WorkRating,
 } from '../types';
 import { formatDateRangeLabel, formatWage, sanitizeText } from '../utils/dates';
 import { encodeGeohash } from '../utils/geo';
+import { RatingTarget } from './RatingModal';
+import { ReportTarget } from './ReportBlockModal';
 
 interface ActivityViewProps {
   uid: string;
@@ -46,6 +56,11 @@ interface ActivityViewProps {
   myApplications: JobApplication[];
   incomingApplications: JobApplication[];
   archivedJobs?: ArchivedJob[];
+  acceptedJobStatusMap?: Record<string, JobStatus>;
+  ratingsByMe?: WorkRating[];
+  ratingsForMe?: WorkRating[];
+  blockedUsers?: BlockedUser[];
+  blockedJobs?: BlockedJob[];
   t: TranslationDict;
   liveGpsCoords?: { lat: number; lng: number } | null;
   liveGpsCity?: string | null;
@@ -54,6 +69,10 @@ interface ActivityViewProps {
   onRequestLiveLocation?: () => void;
   onOpenChatForApplication: (app: JobApplication) => void;
   onFindSimilarJobs: (app: JobApplication) => void;
+  onRateParticipant?: (target: RatingTarget) => void;
+  onReportUser?: (target: ReportTarget) => void;
+  onUnblockUser?: (blockedUid: string) => void;
+  onUnblockJob?: (jobId: string) => void;
   onRestoreArchivedJob?: (jobId: string) => void;
   onClearArchivedJobs?: () => void;
   onGoToPost: () => void;
@@ -69,6 +88,11 @@ export function ActivityView({
   myApplications,
   incomingApplications,
   archivedJobs = [],
+  acceptedJobStatusMap = {},
+  ratingsByMe = [],
+  ratingsForMe = [],
+  blockedUsers = [],
+  blockedJobs = [],
   t,
   liveGpsCoords,
   liveGpsCity,
@@ -77,6 +101,10 @@ export function ActivityView({
   onRequestLiveLocation,
   onOpenChatForApplication,
   onFindSimilarJobs,
+  onRateParticipant,
+  onReportUser,
+  onUnblockUser,
+  onUnblockJob,
   onRestoreArchivedJob,
   onClearArchivedJobs,
   onGoToPost,
@@ -321,6 +349,7 @@ export function ActivityView({
 
   const showShopperSection = role === 'shopper';
   const showWorkerSection = role === 'worker';
+  const myRatingSummary = summarizeRatingsForList(ratingsForMe);
 
   return (
     <div className="space-y-10">
@@ -496,9 +525,10 @@ export function ActivityView({
                             type="button"
                             disabled={busyId === job.id}
                             onClick={() => handleUpdateJobStatus(job.id, 'closed')}
-                            className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
                           >
-                            {t.closePermanentlyBtn}
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.markWorkCompletedBtn}</span>
                           </button>
                         </div>
 
@@ -644,6 +674,61 @@ export function ActivityView({
                                       {t.jobNotOpenForDecision}
                                     </span>
                                   )}
+                                {app.status === 'accepted' &&
+                                  (job.status === 'filled' || job.status === 'closed') && (() => {
+                                    const existingRating = ratingsByMe.find(
+                                      (r) => r.jobId === job.id && r.rateeId === app.workerId
+                                    );
+                                    if (existingRating) {
+                                      return (
+                                        <span className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+                                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500 shrink-0" />
+                                          <span>
+                                            {t.ratingSubmittedBadge} · {existingRating.stars} ★
+                                          </span>
+                                        </span>
+                                      );
+                                    }
+                                    if (!onRateParticipant) return null;
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onRateParticipant({
+                                            jobId: job.id,
+                                            jobTitle: job.title,
+                                            applicationId: app.id,
+                                            rateeId: app.workerId,
+                                            rateeName: app.workerName,
+                                            rateeRole: 'worker',
+                                          })
+                                        }
+                                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg"
+                                      >
+                                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-600 shrink-0" />
+                                        <span>{t.rateWorkerBtn}</span>
+                                      </button>
+                                    );
+                                  })()}
+                                {onReportUser && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onReportUser({
+                                        targetType: 'user',
+                                        targetId: app.workerId,
+                                        targetJobId: job.id,
+                                        jobTitle: job.title,
+                                        reportedUserId: app.workerId,
+                                        reportedUserName: app.workerName,
+                                      })
+                                    }
+                                    className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg"
+                                  >
+                                    <Flag className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{t.reportBtn}</span>
+                                  </button>
+                                )}
                               </div>
                             </div>
                           ))}
@@ -755,6 +840,44 @@ export function ActivityView({
                           </button>
                         )}
 
+                        {app.status === 'accepted' &&
+                          (acceptedJobStatusMap[app.jobId] === 'filled' ||
+                            acceptedJobStatusMap[app.jobId] === 'closed') && (() => {
+                            const existingRating = ratingsByMe.find(
+                              (r) => r.jobId === app.jobId && r.rateeId === app.employerId
+                            );
+                            if (existingRating) {
+                              return (
+                                <span className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg whitespace-nowrap shrink-0">
+                                  <Star className="w-4 h-4 fill-amber-400 text-amber-500 shrink-0" />
+                                  <span>
+                                    {t.ratingSubmittedBadge} · {existingRating.stars} ★
+                                  </span>
+                                </span>
+                              );
+                            }
+                            if (!onRateParticipant) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onRateParticipant({
+                                    jobId: app.jobId,
+                                    jobTitle: app.jobTitle,
+                                    applicationId: app.id,
+                                    rateeId: app.employerId,
+                                    rateeName: app.employerName,
+                                    rateeRole: 'shopper',
+                                  })
+                                }
+                                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg whitespace-nowrap shrink-0"
+                              >
+                                <Star className="w-4 h-4 fill-amber-400 text-amber-600 shrink-0" />
+                                <span>{t.rateShopkeeperBtn}</span>
+                              </button>
+                            );
+                          })()}
+
                         {canWithdraw && (
                           <button
                             type="button"
@@ -767,6 +890,27 @@ export function ActivityView({
                           >
                             <Undo2 className="w-4 h-4 shrink-0" />
                             <span>{t.withdrawBtn}</span>
+                          </button>
+                        )}
+
+                        {onReportUser && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onReportUser({
+                                targetType: 'user',
+                                targetId: app.employerId,
+                                targetJobId: app.jobId,
+                                jobTitle: app.jobTitle,
+                                shopName: app.employerName,
+                                reportedUserId: app.employerId,
+                                reportedUserName: app.employerName,
+                              })
+                            }
+                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap shrink-0"
+                          >
+                            <Flag className="w-4 h-4 shrink-0" />
+                            <span>{t.reportBtn}</span>
                           </button>
                         )}
                       </div>
@@ -888,6 +1032,124 @@ export function ActivityView({
           </div>
         </section>
       )}
+
+      {/* Trust, Ratings & Blocked List (Shared across Worker & Shopper modes) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Star className="w-5 h-5 fill-amber-400 text-amber-500 shrink-0" />
+              <h2 className="text-lg font-bold text-slate-900">{t.myRatingsTitle}</h2>
+            </div>
+            {myRatingSummary && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-950 font-mono-num">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500 shrink-0" />
+                <span>{myRatingSummary.average.toFixed(1)}</span>
+                <span className="text-amber-800 font-sans">
+                  ({myRatingSummary.count} {t.ratingCountLabel})
+                </span>
+              </div>
+            )}
+          </div>
+
+          {!myRatingSummary ? (
+            <p className="text-sm text-slate-600">{t.noRatingsYet}</p>
+          ) : (
+            <div className="space-y-3">
+              {myRatingSummary.topTags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {myRatingSummary.topTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-2.5 py-1 rounded-md bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-900"
+                    >
+                      {t.ratingTags[tag]}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="divide-y divide-slate-100">
+                {ratingsForMe.slice(0, 5).map((r) => (
+                  <div key={r.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-900 truncate">
+                        {r.raterName} · {r.jobTitle}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono-num font-bold text-amber-700 shrink-0">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                        <span>{r.stars}</span>
+                      </span>
+                    </div>
+                    {r.comment && <p className="text-xs text-slate-600">{r.comment}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-slate-700 shrink-0" />
+            <h2 className="text-lg font-bold text-slate-900">{t.blockedListTitle}</h2>
+          </div>
+
+          {blockedUsers.length === 0 && blockedJobs.length === 0 ? (
+            <p className="text-sm text-slate-600">{t.blockedListEmpty}</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {blockedUsers.map((bu) => (
+                <div
+                  key={`user-${bu.blockedUid}`}
+                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900 truncate">
+                      {bu.blockedName}
+                    </div>
+                    {bu.reason && (
+                      <div className="text-xs text-slate-500 truncate">{bu.reason}</div>
+                    )}
+                  </div>
+                  {onUnblockUser && (
+                    <button
+                      type="button"
+                      onClick={() => onUnblockUser(bu.blockedUid)}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.unblockBtn}</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+              {blockedJobs.map((bj) => (
+                <div
+                  key={`job-${bj.jobId}`}
+                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900 truncate">
+                      {bj.jobTitle}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">{bj.shopName}</div>
+                  </div>
+                  {onUnblockJob && (
+                    <button
+                      type="button"
+                      onClick={() => onUnblockJob(bj.jobId)}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.unhideJobBtn}</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

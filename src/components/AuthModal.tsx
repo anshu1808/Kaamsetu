@@ -23,6 +23,7 @@ interface AuthModalProps {
   t: TranslationDict;
   onClose: () => void;
   onSuccess: (chosenRole: UserRole) => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms') => void;
 }
 
 function normalizePhoneForOtp(raw?: string): string {
@@ -43,6 +44,7 @@ export function AuthModal({
   t,
   onClose,
   onSuccess,
+  onOpenLegal,
 }: AuthModalProps) {
   const [role, setRole] = useState<UserRole>(initialRole);
   const [authMethod, setAuthMethod] = useState<'google' | 'phone' | 'email'>(defaultMethod);
@@ -52,6 +54,7 @@ export function AuthModal({
   const [phone, setPhone] = useState(() => normalizePhoneForOtp(prefillPhone));
   const [otp, setOtp] = useState('');
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [dpdpAccepted, setDpdpAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -97,12 +100,25 @@ export function AuthModal({
 
   if (!isOpen) return null;
 
+  const recordDpdpConsentSession = () => {
+    try {
+      sessionStorage.setItem('kaamsetu_dpdp_consented', '1');
+    } catch {
+      // ignore storage issues
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
     setInfoMsg(null);
+    if (!dpdpAccepted) {
+      setErrorMsg(t.dpdpConsentRequiredErr);
+      return;
+    }
     setBusy(true);
     try {
       await signInWithPopup(auth, googleProvider);
+      recordDpdpConsentSession();
       onSuccess(role);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -116,6 +132,10 @@ export function AuthModal({
     e.preventDefault();
     setErrorMsg(null);
     setInfoMsg(null);
+    if (!dpdpAccepted) {
+      setErrorMsg(t.dpdpConsentRequiredErr);
+      return;
+    }
     const cleaned = phone.trim();
     if (!/^\+[1-9]\d{7,14}$/.test(cleaned)) {
       setErrorMsg('Enter phone with country code, e.g. +919876543210');
@@ -152,10 +172,15 @@ export function AuthModal({
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!confirmationResult) return;
+    if (!dpdpAccepted) {
+      setErrorMsg(t.dpdpConsentRequiredErr);
+      return;
+    }
     setErrorMsg(null);
     setBusy(true);
     try {
       await confirmationResult.confirm(otp.trim());
+      recordDpdpConsentSession();
       onSuccess(role);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -168,16 +193,22 @@ export function AuthModal({
     e.preventDefault();
     setErrorMsg(null);
     setInfoMsg(null);
+    if (!dpdpAccepted) {
+      setErrorMsg(t.dpdpConsentRequiredErr);
+      return;
+    }
     setBusy(true);
     try {
       if (isNewEmailUser) {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        recordDpdpConsentSession();
         await sendEmailVerification(cred.user);
         setInfoMsg(
           'Verification email sent! Please check your inbox and verify your email before posting or applying.'
         );
       } else {
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        recordDpdpConsentSession();
         if (!cred.user.emailVerified) {
           await sendEmailVerification(cred.user);
           setInfoMsg(
@@ -428,6 +459,41 @@ export function AuthModal({
             </button>
           </form>
         )}
+
+        <div className="mt-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={dpdpAccepted}
+              onChange={(e) => {
+                setDpdpAccepted(e.target.checked);
+                if (e.target.checked && errorMsg === t.dpdpConsentRequiredErr) {
+                  setErrorMsg(null);
+                }
+              }}
+              className="w-4 h-4 mt-0.5 accent-teal-700 rounded shrink-0"
+            />
+            <span className="leading-relaxed">{t.dpdpConsentCheckbox}</span>
+          </label>
+          {onOpenLegal && (
+            <div className="flex flex-wrap items-center gap-3 pl-6 text-xs">
+              <button
+                type="button"
+                onClick={() => onOpenLegal('privacy')}
+                className="font-semibold text-teal-700 hover:text-teal-800 underline"
+              >
+                {t.privacyPolicyLink}
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('terms')}
+                className="font-semibold text-teal-700 hover:text-teal-800 underline"
+              >
+                {t.termsOfUseLink}
+              </button>
+            </div>
+          )}
+        </div>
 
         {errorMsg && (
           <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">

@@ -10,6 +10,7 @@ import {
 } from '../services/aiClient';
 import {
   BLUEPRINT_LIMITS,
+  DPDP_POLICY_VERSION,
   JobCategory,
   LanguageCode,
   UserPrivateInfo,
@@ -37,6 +38,7 @@ interface OnboardingModalProps {
   onClose: () => void;
   onCancelRegistration: () => void;
   onSaved: (lang: LanguageCode, savedRole: UserRole) => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms') => void;
 }
 
 const CATEGORIES: JobCategory[] = [
@@ -67,6 +69,7 @@ export function OnboardingModal({
   onClose,
   onCancelRegistration,
   onSaved,
+  onOpenLegal,
 }: OnboardingModalProps) {
   const [displayName, setDisplayName] = useState(
     existingProfile?.displayName || defaultDisplayName || ''
@@ -83,6 +86,11 @@ export function OnboardingModal({
   );
   const [preferredCategory, setPreferredCategory] = useState<JobCategory>(
     existingProfile?.preferredCategory || 'shop_helper'
+  );
+  const [dpdpConsent, setDpdpConsent] = useState<boolean>(
+    Boolean(existingProfile?.dpdpConsentAccepted) ||
+      (typeof sessionStorage !== 'undefined' &&
+        sessionStorage.getItem('kaamsetu_dpdp_consented') === '1')
   );
 
   const [aiDescText, setAiDescText] = useState('');
@@ -112,6 +120,11 @@ export function OnboardingModal({
       setPhone(existingPrivate?.phone || defaultPhone || '');
       setSkillsText(existingProfile?.skills?.join(', ') || '');
       setPreferredCategory(existingProfile?.preferredCategory || 'shop_helper');
+      setDpdpConsent(
+        Boolean(existingProfile?.dpdpConsentAccepted) ||
+          (typeof sessionStorage !== 'undefined' &&
+            sessionStorage.getItem('kaamsetu_dpdp_consented') === '1')
+      );
     }
   }, [
     isOpen,
@@ -217,6 +230,10 @@ export function OnboardingModal({
       setErrorMsg(t.completePhoneRequiredErr);
       return;
     }
+    if (!dpdpConsent) {
+      setErrorMsg(t.dpdpConsentRequiredErr);
+      return;
+    }
 
     const parsedSkills = skillsText
       .split(',')
@@ -236,6 +253,9 @@ export function OnboardingModal({
         preferredLanguage,
         skills: parsedSkills,
         preferredCategory,
+        dpdpConsentAccepted: true,
+        dpdpConsentVersion: DPDP_POLICY_VERSION,
+        dpdpConsentAt: existingProfile?.dpdpConsentAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
 
@@ -571,6 +591,43 @@ export function OnboardingModal({
               {errorMsg}
             </div>
           )}
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dpdpConsent}
+                onChange={(e) => setDpdpConsent(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-teal-700 rounded shrink-0"
+              />
+              <span className="leading-relaxed">{t.dpdpConsentCheckbox}</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-3 pl-6 text-xs">
+              {onOpenLegal && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('privacy')}
+                    className="font-semibold text-teal-700 hover:text-teal-800 underline"
+                  >
+                    {t.privacyPolicyLink}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('terms')}
+                    className="font-semibold text-teal-700 hover:text-teal-800 underline"
+                  >
+                    {t.termsOfUseLink}
+                  </button>
+                </>
+              )}
+              {existingProfile?.dpdpConsentAccepted && (
+                <span className="text-emerald-700 font-medium">
+                  · {t.dpdpConsentedStatus}
+                </span>
+              )}
+            </div>
+          </div>
 
           <div className="flex items-center gap-2 text-xs text-slate-600 pt-1">
             <Shield className="w-4 h-4 text-teal-700 shrink-0" />

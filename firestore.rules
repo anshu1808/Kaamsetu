@@ -37,7 +37,7 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidUserPublic(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'city', 'preferredLanguage', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'preferredCategory', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'preferredCategory', 'dpdpConsentAccepted', 'dpdpConsentAt', 'dpdpConsentVersion', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.role in ['worker', 'shopper']
@@ -50,6 +50,9 @@ service cloud.firestore {
           && data.skills.size() <= 8
           && (data.skills.size() == 0 || (data.skills[0] is string && data.skills[0].size() <= 40))
         ))
+        && (!('dpdpConsentAccepted' in data) || data.dpdpConsentAccepted is bool)
+        && (!('dpdpConsentAt' in data) || data.dpdpConsentAt is timestamp)
+        && (!('dpdpConsentVersion' in data) || (data.dpdpConsentVersion is string && data.dpdpConsentVersion.size() >= 1 && data.dpdpConsentVersion.size() <= 20))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -258,6 +261,69 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'targetJobId', 'reportedUserId', 'reason', 'details', 'status', 'createdAt'])
+        && data.reporterId is string && isValidId(data.reporterId)
+        && data.targetType in ['job', 'user']
+        && data.targetId is string && isValidId(data.targetId)
+        && (!('targetJobId' in data) || (data.targetJobId is string && isValidId(data.targetJobId)))
+        && (!('reportedUserId' in data) || (data.reportedUserId is string && isValidId(data.reportedUserId)))
+        && data.reason in ['advance_fee_scam', 'fake_job', 'abusive_behavior', 'harassment', 'wrong_info', 'spam', 'other']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 400))
+        && data.status == 'open'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBlockedUser(data, blockedUid) {
+      return data.keys().hasAll(['blockedUid', 'blockedName', 'createdAt'])
+        && data.keys().hasOnly(['blockedUid', 'blockedName', 'reason', 'createdAt'])
+        && data.blockedUid is string && data.blockedUid == blockedUid && isValidId(data.blockedUid)
+        && data.blockedName is string && data.blockedName.size() >= 1 && data.blockedName.size() <= 80
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 120))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBlockedJob(data, jobId) {
+      return data.keys().hasAll(['jobId', 'jobTitle', 'shopName', 'createdAt'])
+        && data.keys().hasOnly(['jobId', 'jobTitle', 'shopName', 'createdAt'])
+        && data.jobId is string && data.jobId == jobId && isValidId(data.jobId)
+        && data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 100
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRating(data) {
+      return data.keys().hasAll([
+          'jobId', 'jobTitle', 'applicationId', 'raterId', 'raterName', 'raterRole',
+          'rateeId', 'rateeName', 'rateeRole', 'stars', 'tags', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'jobId', 'jobTitle', 'applicationId', 'raterId', 'raterName', 'raterRole',
+          'rateeId', 'rateeName', 'rateeRole', 'stars', 'tags', 'comment', 'createdAt'
+        ])
+        && data.jobId is string && isValidId(data.jobId)
+        && data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 100
+        && data.applicationId is string && isValidId(data.applicationId)
+        && data.raterId is string && isValidId(data.raterId)
+        && data.raterName is string && data.raterName.size() >= 1 && data.raterName.size() <= 80
+        && data.raterRole in ['worker', 'shopper']
+        && data.rateeId is string && isValidId(data.rateeId)
+        && data.rateeName is string && data.rateeName.size() >= 1 && data.rateeName.size() <= 80
+        && data.rateeRole in ['worker', 'shopper']
+        && data.raterRole != data.rateeRole
+        && data.raterId != data.rateeId
+        && data.stars is int && data.stars >= 1 && data.stars <= 5
+        && data.tags is list
+        && data.tags.size() <= 4
+        && data.tags.hasOnly([
+          'on_time_pay', 'clear_work', 'respectful', 'safe_workplace', 'fair_wage', 'late_pay', 'unclear_work',
+          'punctual', 'hardworking', 'polite', 'skilled', 'reliable'
+        ])
+        && (!('comment' in data) || (data.comment is string && data.comment.size() <= 300))
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     match /users/{userId} {
@@ -268,6 +334,9 @@ service cloud.firestore {
         && isValidId(userId)
         && request.auth.uid == userId
         && isValidUserPublic(incoming(), userId)
+        && ('dpdpConsentAccepted' in incoming()) && incoming().dpdpConsentAccepted == true
+        && ('dpdpConsentAt' in incoming()) && incoming().dpdpConsentAt == request.time
+        && ('dpdpConsentVersion' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -278,7 +347,11 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills', 'preferredCategory', 'updatedAt']);
+        && (!('dpdpConsentAt' in incoming()) || incoming().dpdpConsentAt == request.time || (('dpdpConsentAt' in existing()) && incoming().dpdpConsentAt == existing().dpdpConsentAt))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'role', 'city', 'area', 'preferredLanguage', 'skills',
+          'preferredCategory', 'dpdpConsentAccepted', 'dpdpConsentAt', 'dpdpConsentVersion', 'updatedAt'
+        ]);
 
       allow delete: if false;
 
@@ -337,6 +410,41 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(jobId);
       }
 
+      match /blockedUsers/{blockedUid} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(blockedUid);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(blockedUid)
+          && blockedUid != userId
+          && isValidBlockedUser(incoming(), blockedUid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(blockedUid));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(blockedUid);
+      }
+
+      match /blockedJobs/{jobId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(jobId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(jobId)
+          && isValidBlockedJob(incoming(), jobId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/jobs/$(jobId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(jobId);
+      }
+
       match /rateLimits/jobPosts {
         allow get: if isOwner(userId) && isValidId(userId);
         allow list: if false;
@@ -376,7 +484,12 @@ service cloud.firestore {
     }
 
     match /jobs/{jobId} {
-      allow get: if isValidId(jobId) && (resource == null || existing().status == 'open' || (isSignedIn() && existing().employerId == request.auth.uid));
+      allow get: if isValidId(jobId) && (
+        resource == null
+        || existing().status == 'open'
+        || (isSignedIn() && existing().employerId == request.auth.uid)
+        || (isSignedIn() && exists(/databases/$(database)/documents/applications/$(jobId + '_' + request.auth.uid)))
+      );
       allow list: if resource.data.status == 'open' || (isSignedIn() && resource.data.employerId == request.auth.uid);
 
       allow create: if isVerifiedUser()
@@ -681,6 +794,13 @@ service cloud.firestore {
               (!('messageType' in incoming()) || incoming().messageType == 'text')
               && !isSystemPrefixedText(incoming().text)
               && !isAppCancelledOrWithdrawn(chatId)
+              && (
+                !exists(/databases/$(database)/documents/chats/$(chatId))
+                || (
+                  !exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/chats/$(chatId)).data.employerId)/blockedUsers/$(get(/databases/$(database)/documents/chats/$(chatId)).data.workerId))
+                  && !exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/chats/$(chatId)).data.workerId)/blockedUsers/$(get(/databases/$(database)/documents/chats/$(chatId)).data.employerId))
+                )
+              )
             )
             ||
             (
@@ -693,6 +813,70 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId)
+        && (resource == null || existing().reporterId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.reporterId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && reportId == incoming().targetType + '_' + incoming().targetId + '_' + incoming().reporterId
+        && incoming().createdAt == request.time
+        && (
+          (
+            incoming().targetType == 'job'
+            && exists(/databases/$(database)/documents/jobs/$(incoming().targetId))
+            && (!('reportedUserId' in incoming()) || incoming().reportedUserId != request.auth.uid)
+          )
+          ||
+          (
+            incoming().targetType == 'user'
+            && incoming().targetId != request.auth.uid
+            && exists(/databases/$(database)/documents/users/$(incoming().targetId))
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    match /ratings/{ratingId} {
+      allow get: if isValidId(ratingId);
+      allow list: if request.query.limit is int && request.query.limit >= 1 && request.query.limit <= 100;
+
+      allow create: if isVerifiedUser()
+        && isValidId(ratingId)
+        && isValidRating(incoming())
+        && ratingId == incoming().jobId + '_' + incoming().raterId + '_' + incoming().rateeId
+        && incoming().raterId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/jobs/$(incoming().jobId))
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.status in ['filled', 'closed']
+        && exists(/databases/$(database)/documents/applications/$(incoming().applicationId))
+        && get(/databases/$(database)/documents/applications/$(incoming().applicationId)).data.status == 'accepted'
+        && get(/databases/$(database)/documents/applications/$(incoming().applicationId)).data.jobId == incoming().jobId
+        && (
+          (
+            incoming().raterRole == 'worker'
+            && incoming().rateeRole == 'shopper'
+            && incoming().applicationId == incoming().jobId + '_' + incoming().raterId
+            && get(/databases/$(database)/documents/applications/$(incoming().applicationId)).data.workerId == incoming().raterId
+            && get(/databases/$(database)/documents/applications/$(incoming().applicationId)).data.employerId == incoming().rateeId
+          )
+          ||
+          (
+            incoming().raterRole == 'shopper'
+            && incoming().rateeRole == 'worker'
+            && incoming().applicationId == incoming().jobId + '_' + incoming().rateeId
+            && get(/databases/$(database)/documents/applications/$(incoming().applicationId)).data.employerId == incoming().raterId
+            && get(/databases/$(database)/documents/applications/$(incoming().applicationId)).data.workerId == incoming().rateeId
+          )
+        );
+
+      allow update, delete: if false;
     }
   }
 }

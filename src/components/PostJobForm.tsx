@@ -46,6 +46,7 @@ import {
 } from '../services/aiClient';
 import {
   BLUEPRINT_LIMITS,
+  DPDP_POLICY_VERSION,
   JobCategory,
   LanguageCode,
   ScheduleType,
@@ -106,6 +107,7 @@ export interface PostJobDraft {
   geohash: string;
   locationLabel: string;
   addressQuery: string;
+  locationNeedsConfirmation?: boolean;
   pendingAutoPublish?: boolean;
 }
 
@@ -206,6 +208,7 @@ interface PostJobFormProps {
   onProfileAutoCreated: (profile: UserPublicProfile, privateInfo: UserPrivateInfo) => void;
   onGoToActivity: () => void;
   onGoToBoard?: () => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms') => void;
 }
 
 const CATEGORIES: JobCategory[] = [
@@ -249,6 +252,7 @@ export function PostJobForm({
   onProfileAutoCreated,
   onGoToActivity,
   onGoToBoard,
+  onOpenLegal,
 }: PostJobFormProps) {
   const initialDraft = readDraft();
   const lastShopTemplate = useMemo(() => getLastShopTemplate(), []);
@@ -305,6 +309,9 @@ export function PostJobForm({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [locationNeedsConfirmation, setLocationNeedsConfirmation] = useState(
+    Boolean(initialDraft?.locationNeedsConfirmation)
+  );
   const [locationError, setLocationError] = useState<string | null>(null);
   const userGpsCoords = liveGpsCoords;
   const isLocating = locating || liveGpsStatus === 'locating';
@@ -427,6 +434,7 @@ export function PostJobForm({
       setLat(gpsLat);
       setLng(gpsLng);
       setGeohash(encodeGeohash(gpsLat, gpsLng));
+      setLocationNeedsConfirmation(false);
       setLocationError(null);
 
       if (liveGpsCity) {
@@ -523,6 +531,7 @@ export function PostJobForm({
       geohash,
       locationLabel,
       addressQuery,
+      locationNeedsConfirmation,
       pendingAutoPublish,
     });
   }, [
@@ -551,6 +560,7 @@ export function PostJobForm({
     geohash,
     locationLabel,
     addressQuery,
+    locationNeedsConfirmation,
     pendingAutoPublish,
   ]);
 
@@ -585,7 +595,8 @@ export function PostJobForm({
     nextLat: number,
     nextLng: number,
     knownLabel?: string,
-    autoFillStructuredFields = false
+    autoFillStructuredFields = false,
+    isApproximate = false
   ): Promise<boolean> => {
     if (!liveGpsCoords) {
       setLocationError(t.liveLocationPostRequiredErr);
@@ -611,6 +622,7 @@ export function PostJobForm({
     setLat(nextLat);
     setLng(nextLng);
     setGeohash(encodeGeohash(nextLat, nextLng));
+    setLocationNeedsConfirmation(isApproximate);
 
     if (knownLabel) {
       setLocationLabel(sanitizeText(knownLabel, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX));
@@ -674,17 +686,27 @@ export function PostJobForm({
 
     let finalLat = place.lat;
     let finalLng = place.lng;
+    let approx = Boolean(place.isApproximate || place.source === 'gemini');
     if (!finalLat || !finalLng) {
       try {
         const geo = await geocodeAddressClient(place.fullLabel);
         finalLat = geo.lat;
         finalLng = geo.lng;
+        if (geo.isApproximate || geo.source === 'gemini') {
+          approx = true;
+        }
       } catch {
         // leave coordinates as-is
       }
     }
 
-    const applied = await applyCoordinates(finalLat, finalLng, place.fullLabel);
+    const applied = await applyCoordinates(
+      finalLat,
+      finalLng,
+      place.fullLabel,
+      false,
+      approx
+    );
     if (!applied) return;
 
     setAddressQuery(place.fullLabel);
@@ -806,7 +828,8 @@ export function PostJobForm({
         );
       } else {
         const res = await geocodeAddressClient(q, activeCityHint, activePinHint);
-        const applied = await applyCoordinates(res.lat, res.lng, res.label);
+        const approx = Boolean(res.isApproximate || res.source === 'gemini');
+        const applied = await applyCoordinates(res.lat, res.lng, res.label, false, approx);
         if (applied) {
           if (res.city) setCity(res.city);
           if (res.area) setArea(res.area);
@@ -966,6 +989,7 @@ export function PostJobForm({
       geohash,
       locationLabel,
       addressQuery,
+      locationNeedsConfirmation,
       pendingAutoPublish,
     }),
     [
@@ -993,6 +1017,7 @@ export function PostJobForm({
       geohash,
       locationLabel,
       addressQuery,
+      locationNeedsConfirmation,
       pendingAutoPublish,
     ]
   );
@@ -1022,6 +1047,7 @@ export function PostJobForm({
     setGeohash(snap.geohash);
     setLocationLabel(snap.locationLabel);
     setAddressQuery(snap.addressQuery);
+    setLocationNeedsConfirmation(Boolean(snap.locationNeedsConfirmation));
     setWageHint(null);
     setErrorMsg(null);
     setAiError(null);
@@ -1084,6 +1110,7 @@ export function PostJobForm({
       setLocationLabel('');
       setAddressQuery('');
     }
+    setLocationNeedsConfirmation(false);
     setWageHint(null);
     setErrorMsg(null);
     setLocationError(null);
@@ -1141,7 +1168,15 @@ export function PostJobForm({
       const nextLabel =
         patch.locationLabel ||
         [patch.area || area, patch.city || city].filter(Boolean).join(', ');
-      const applied = await applyCoordinates(patch.lat, patch.lng, nextLabel);
+      // Locations resolved via AI / Gemini quick-fill MUST require explicit user map confirmation
+      const needsConfirm = patch.locationApproximate !== false;
+      const applied = await applyCoordinates(
+        patch.lat,
+        patch.lng,
+        nextLabel,
+        false,
+        needsConfirm
+      );
       if (applied) {
         if (patch.city !== undefined) setCity(patch.city);
         if (patch.area !== undefined) setArea(patch.area);
@@ -1291,6 +1326,9 @@ export function PostJobForm({
     ) {
       return { ok: false as const, error: t.locationRequiredErr };
     }
+    if (locationNeedsConfirmation) {
+      return { ok: false as const, error: t.confirmApproximatePinErr };
+    }
     const maxAllowedKm = Math.max(5, Math.min(50, postRadiusKm));
     const distFromLive = computeDistanceKm(
       liveGpsCoords.lat,
@@ -1346,12 +1384,14 @@ export function PostJobForm({
     showPhone,
     contactPhone,
     locationLabel,
+    locationNeedsConfirmation,
     wageAmount,
     workersNeeded,
     lat,
     lng,
     geohash,
     t.locationRequiredErr,
+    t.confirmApproximatePinErr,
     t.liveLocationPostRequiredErr,
     t.postLocationOutOfRangeErr,
   ]);
@@ -1427,6 +1467,8 @@ export function PostJobForm({
               preferredLanguage: language,
               skills: [],
               preferredCategory: category,
+              dpdpConsentAccepted: true,
+              dpdpConsentVersion: DPDP_POLICY_VERSION,
             };
             const newPriv: UserPrivateInfo = {
               uid: activeUser.uid,
@@ -1437,6 +1479,7 @@ export function PostJobForm({
             try {
               await setDoc(userRef, {
                 ...newPub,
+                dpdpConsentAt: serverTimestamp(),
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               });
@@ -1669,6 +1712,7 @@ export function PostJobForm({
       setLocationLabel('');
       setAddressQuery('');
     }
+    setLocationNeedsConfirmation(false);
     setWageHint(null);
     setErrorMsg(null);
     setLocationError(null);
@@ -1784,6 +1828,7 @@ export function PostJobForm({
     geohash,
     locationLabel,
     addressQuery,
+    locationNeedsConfirmation,
     pendingAutoPublish,
   };
   const showDraftActions = hasDraftContent(currentDraftObj);
@@ -2501,6 +2546,7 @@ export function PostJobForm({
                       ? recentPlacesList.map((r) => ({
                           ...r,
                           source: 'directory' as const,
+                          isApproximate: false,
                         }))
                       : visibleAutocompleteList
                     ).map((place) => (
@@ -2522,11 +2568,18 @@ export function PostJobForm({
                             {place.secondaryLabel}
                           </div>
                         </div>
-                        {place.pincode && (
-                          <span className="text-[10px] font-mono-num font-semibold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded shrink-0">
-                            {place.pincode}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(place.isApproximate || place.source === 'gemini') && (
+                            <span className="text-[10px] font-semibold text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
+                              {t.approximateBadge}
+                            </span>
+                          )}
+                          {place.pincode && (
+                            <span className="text-[10px] font-mono-num font-semibold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded">
+                              {place.pincode}
+                            </span>
+                          )}
+                        </div>
                       </button>
                     ))}
                   </div>
@@ -2650,9 +2703,36 @@ export function PostJobForm({
               userGpsCoords={userGpsCoords}
               allowedRadiusKm={postRadiusKm}
               recenterLabel={t.recenterGpsBtn}
-              onChange={(nextLat, nextLng) => applyCoordinates(nextLat, nextLng, undefined, true)}
+              isApproximate={locationNeedsConfirmation}
+              approximateBadgeLabel={t.approximateLocationBanner}
+              onChange={(nextLat, nextLng) =>
+                applyCoordinates(nextLat, nextLng, undefined, true, false)
+              }
               onRecenterGps={handleUseCurrentLocation}
             />
+
+            {locationNeedsConfirmation && lat !== null && lng !== null && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 text-xs text-amber-950">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold">{t.approximateLocationBanner}</div>
+                    <p className="text-amber-900 mt-0.5">{t.approximateLocationSub}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocationNeedsConfirmation(false);
+                    setErrorMsg(null);
+                  }}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{t.confirmMapPinBtn}</span>
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 text-slate-700 min-w-0">
@@ -2664,9 +2744,17 @@ export function PostJobForm({
                 )}
               </div>
               {lat !== null && lng !== null && (
-                <span className="font-mono-num text-slate-500 whitespace-nowrap shrink-0">
-                  {lat.toFixed(4)}, {lng.toFixed(4)}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {!locationNeedsConfirmation && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      <span>{t.locationConfirmedBadge}</span>
+                    </span>
+                  )}
+                  <span className="font-mono-num text-slate-500 whitespace-nowrap">
+                    {lat.toFixed(4)}, {lng.toFixed(4)}
+                  </span>
+                </div>
               )}
             </div>
 
@@ -2728,9 +2816,29 @@ export function PostJobForm({
           )}
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" />
-              <span>{t.verifiedSecurityNote}</span>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" />
+                <span>{t.verifiedSecurityNote}</span>
+              </div>
+              {onOpenLegal && (
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 pl-6">
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('privacy')}
+                    className="underline hover:text-teal-700"
+                  >
+                    {t.privacyPolicyLink}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('terms')}
+                    className="underline hover:text-teal-700"
+                  >
+                    {t.termsOfUseLink}
+                  </button>
+                </div>
+              )}
             </div>
             <button
               type="submit"

@@ -1,4 +1,4 @@
-import { JobCategory, LanguageCode, ScheduleType, WageType } from './types';
+import { JobCategory, LanguageCode, RatingTag, ReportReason, ScheduleType, WageType } from './types';
 
 export const LANGUAGES: {
   code: LanguageCode;
@@ -338,6 +338,72 @@ export interface TranslationDict {
   updateAvailableMsg: string;
   refreshNowBtn: string;
   dismissBtn: string;
+  setYourAreaTitle: string;
+  setYourAreaSub: string;
+  searchAreaInputPlaceholder: string;
+  manualAreaActiveBadge: string;
+  useAnotherAreaBtn: string;
+  showJobsWithoutLocationToggle: string;
+  showJobsWithoutLocationHint: string;
+  approximateLocationBanner: string;
+  approximateLocationSub: string;
+  confirmMapPinBtn: string;
+  locationConfirmedBadge: string;
+  approximateBadge: string;
+  confirmApproximatePinErr: string;
+  areaNotFoundErr: string;
+  // Phase 3: Trust & Safety, DPDP Privacy/Terms, Report/Block, Ratings
+  neverPayBannerTitle: string;
+  neverPayBannerSub: string;
+  safetyRulesBtn: string;
+  reportBtn: string;
+  blockBtn: string;
+  reportAndBlockTitle: string;
+  reportJobTitle: string;
+  reportUserTitle: string;
+  reportReasonLabel: string;
+  reportDetailsLabel: string;
+  reportDetailsPlaceholder: string;
+  alsoBlockUserToggle: string;
+  alsoHideJobToggle: string;
+  submitReportBtn: string;
+  blockOnlyBtn: string;
+  reportSubmittedMsg: string;
+  alreadyReportedMsg: string;
+  blockedSuccessMsg: string;
+  blockedListTitle: string;
+  blockedListEmpty: string;
+  unblockBtn: string;
+  unhideJobBtn: string;
+  signInReasonReport: string;
+  confirmBlockUserBtn: string;
+  privacyPolicyLink: string;
+  termsOfUseLink: string;
+  dpdpConsentCheckbox: string;
+  dpdpConsentRequiredErr: string;
+  dpdpConsentedStatus: string;
+  legalPrivacyTitle: string;
+  legalTermsTitle: string;
+  legalPrivacySections: { heading: string; body: string }[];
+  legalTermsSections: { heading: string; body: string }[];
+  grievanceNote: string;
+  markWorkCompletedBtn: string;
+  rateShopkeeperBtn: string;
+  rateWorkerBtn: string;
+  ratingModalTitle: string;
+  ratingStarsLabel: string;
+  ratingQuickTagsLabel: string;
+  ratingCommentLabel: string;
+  ratingCommentPlaceholder: string;
+  submitRatingBtn: string;
+  ratingStarsRequiredErr: string;
+  ratingSubmittedBadge: string;
+  myRatingsTitle: string;
+  noRatingsYet: string;
+  ratingCountLabel: string;
+  newEmployerLabel: string;
+  ratingTags: Record<RatingTag, string>;
+  reportReasons: Record<ReportReason, string>;
   schedules: Record<ScheduleType, string>;
   wageTypes: Record<WageType, string>;
   categories: Record<JobCategory, string>;
@@ -684,6 +750,128 @@ const en: TranslationDict = {
   updateAvailableMsg: 'New version available — tap to refresh',
   refreshNowBtn: 'Refresh',
   dismissBtn: 'Dismiss',
+  setYourAreaTitle: 'Set your area to see jobs',
+  setYourAreaSub:
+    'Turn on live GPS or search your city, market, or 6-digit PIN code to see local work near you.',
+  searchAreaInputPlaceholder: 'Search city, market, or 6-digit PIN code...',
+  manualAreaActiveBadge: 'Area set',
+  useAnotherAreaBtn: 'Use another area / PIN',
+  showJobsWithoutLocationToggle: 'Show jobs without location',
+  showJobsWithoutLocationHint: 'Include older jobs without map coordinates',
+  approximateLocationBanner: 'Approximate - please confirm on the map',
+  approximateLocationSub:
+    'This pin was placed automatically from AI text. Move the pin to the exact shop or tap Confirm below before publishing.',
+  confirmMapPinBtn: 'Confirm pin on map',
+  locationConfirmedBadge: 'Pin confirmed',
+  approximateBadge: 'Approximate',
+  confirmApproximatePinErr:
+    'Please confirm or move the approximate pin on the map before publishing.',
+  areaNotFoundErr:
+    'Could not find that city, area, or PIN code. Try choosing from suggestions.',
+  neverPayBannerTitle: 'Never pay money to get a job',
+  neverPayBannerSub:
+    'No genuine shopkeeper asks for registration fees, security deposits, or UPI advance. Report anyone asking for money.',
+  safetyRulesBtn: 'Safety Rules',
+  reportBtn: 'Report',
+  blockBtn: 'Block',
+  reportAndBlockTitle: 'Report or Block',
+  reportJobTitle: 'Report this work post',
+  reportUserTitle: 'Report this user',
+  reportReasonLabel: 'Why are you reporting this?',
+  reportDetailsLabel: 'Extra details (optional)',
+  reportDetailsPlaceholder: 'Share what happened so we can review...',
+  alsoBlockUserToggle: 'Also block this user and hide all their posts & chats',
+  alsoHideJobToggle: 'Also hide this job from my Work Board',
+  submitReportBtn: 'Submit Report',
+  blockOnlyBtn: 'Block Only',
+  reportSubmittedMsg: 'Report submitted. Thank you for keeping KaamSetu safe.',
+  alreadyReportedMsg: 'You already submitted a report for this item.',
+  blockedSuccessMsg: 'Blocked and hidden from your view.',
+  blockedListTitle: 'Blocked Accounts & Hidden Jobs',
+  blockedListEmpty: 'No blocked accounts or hidden jobs.',
+  unblockBtn: 'Unblock',
+  unhideJobBtn: 'Show Again',
+  signInReasonReport: 'Sign in to report or block posts and users.',
+  confirmBlockUserBtn: 'Block User',
+  privacyPolicyLink: 'Privacy Policy',
+  termsOfUseLink: 'Terms of Use',
+  dpdpConsentCheckbox:
+    'I agree to the Privacy Policy and Terms of Use, and consent to KaamSetu processing my profile data under the DPDP Act 2023.',
+  dpdpConsentRequiredErr: 'Please accept the Privacy Policy & DPDP consent before continuing.',
+  dpdpConsentedStatus: 'DPDP consent recorded',
+  legalPrivacyTitle: 'Privacy Policy (DPDP Act 2023)',
+  legalTermsTitle: 'Terms of Use & Safety Rules',
+  legalPrivacySections: [
+    {
+      heading: '1. Data We Collect & Purpose',
+      body: 'KaamSetu collects only your name, role (worker or shopkeeper), city/area, preferred language, and optional skills or shop details solely to connect local workers and employers.',
+    },
+    {
+      heading: '2. Phone Number & Email Protection',
+      body: 'Your account email and private phone live in an owner-only vault. Shop work phones are stored separately and visible only to signed-in users when the shopkeeper enables direct calls.',
+    },
+    {
+      heading: '3. Worker Live Location Stays Private',
+      body: 'Your live GPS location or searched area PIN stays strictly in browser memory to measure nearby distances and is never uploaded to Firestore or tracked in the background.',
+    },
+    {
+      heading: '4. Your Rights Under DPDP Act 2023',
+      body: 'You may view, edit, or withdraw consent for your profile anytime, block abusive contacts, and request erasure of your account data.',
+    },
+  ],
+  legalTermsSections: [
+    {
+      heading: '1. Zero-Fee Marketplace Rule',
+      body: 'KaamSetu is free for workers and local shopkeepers. Asking workers for registration fees, deposits, or advance UPI payments is strictly forbidden and leads to blocking.',
+    },
+    {
+      heading: '2. Honest Work & Wage Clarity',
+      body: 'Shopkeepers must state real work dates, shift hours, and exact wages upfront, and avoid spam or misleading locations (maximum 5 posts per 24 hours).',
+    },
+    {
+      heading: '3. Respectful Conduct & Ratings',
+      body: 'Both workers and shopkeepers must communicate respectfully and honor agreed timings or cancel transparently in the app. Post-work ratings reflect completed work.',
+    },
+  ],
+  grievanceNote: 'Data & safety support: privacy@kaamsetu.local · Update your details anytime in Profile.',
+  markWorkCompletedBtn: 'Mark Work Done',
+  rateShopkeeperBtn: 'Rate Shopkeeper',
+  rateWorkerBtn: 'Rate Worker',
+  ratingModalTitle: 'Rate Your Work Experience',
+  ratingStarsLabel: 'Tap 1 to 5 stars',
+  ratingQuickTagsLabel: 'Quick tags (pick up to 4)',
+  ratingCommentLabel: 'Short feedback (optional)',
+  ratingCommentPlaceholder: 'e.g. Paid on time after evening shift...',
+  submitRatingBtn: 'Save Rating',
+  ratingStarsRequiredErr: 'Please pick 1 to 5 stars before saving.',
+  ratingSubmittedBadge: 'Rated',
+  myRatingsTitle: 'My Ratings & Feedback',
+  noRatingsYet: 'No ratings received yet.',
+  ratingCountLabel: 'ratings',
+  newEmployerLabel: 'New',
+  ratingTags: {
+    on_time_pay: 'On-time pay',
+    clear_work: 'Clear instructions',
+    respectful: 'Respectful',
+    safe_workplace: 'Safe workplace',
+    fair_wage: 'Fair wage',
+    late_pay: 'Late payment',
+    unclear_work: 'Unclear work',
+    punctual: 'Punctual',
+    hardworking: 'Hardworking',
+    polite: 'Polite',
+    skilled: 'Skilled',
+    reliable: 'Reliable',
+  },
+  reportReasons: {
+    advance_fee_scam: 'Asking money / advance fee',
+    fake_job: 'Fake or misleading work post',
+    abusive_behavior: 'Rude or abusive behavior',
+    harassment: 'Harassment or spam calls',
+    wrong_info: 'Wrong pay or wrong location',
+    spam: 'Spam / duplicate posts',
+    other: 'Other safety issue',
+  },
   schedules: {
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -1050,6 +1238,128 @@ const hi: TranslationDict = {
   updateAvailableMsg: 'नया संस्करण उपलब्ध है — रीफ़्रेश करने के लिए टैप करें',
   refreshNowBtn: 'रीफ़्रेश करें',
   dismissBtn: 'हटाएं',
+  setYourAreaTitle: 'काम देखने के लिए अपना इलाका सेट करें',
+  setYourAreaSub:
+    'अपने पास का काम देखने के लिए लाइव GPS चालू करें या अपना शहर, बाजार या 6 अंकों का पिन कोड खोजें।',
+  searchAreaInputPlaceholder: 'शहर, बाजार या 6 अंकों का पिन कोड लिखें...',
+  manualAreaActiveBadge: 'इलाका सेट है',
+  useAnotherAreaBtn: 'दूसरा इलाका / पिन चुनें',
+  showJobsWithoutLocationToggle: 'बिना लोकेशन वाले काम भी दिखाएं',
+  showJobsWithoutLocationHint: 'पुराने काम जिनमें मैप पिन नहीं है',
+  approximateLocationBanner: 'अनुमानित लोकेशन - कृपया मैप पर पक्का करें',
+  approximateLocationSub:
+    'यह पिन AI द्वारा अपने आप लगाया गया है। पोस्ट करने से पहले पिन को सही दुकान पर खिसकाएं या नीचे पक्का करें बटन दबाएं।',
+  confirmMapPinBtn: 'मैप पर लोकेशन पक्का करें',
+  locationConfirmedBadge: 'पिन पक्का हुआ',
+  approximateBadge: 'अनुमानित',
+  confirmApproximatePinErr:
+    'पोस्ट करने से पहले कृपया मैप पर अनुमानित लोकेशन पिन को जांच कर पक्का करें।',
+  areaNotFoundErr:
+    'यह शहर, इलाका या पिन कोड नहीं मिला। कृपया सुझावों में से चुनें।',
+  neverPayBannerTitle: 'काम पाने के लिए कभी पैसे न दें',
+  neverPayBannerSub:
+    'कोई भी असली दुकानदार रजिस्ट्रेशन फीस, सिक्योरिटी या एडवांस UPI नहीं मांगता। पैसे मांगने वाले की तुरंत रिपोर्ट करें।',
+  safetyRulesBtn: 'सुरक्षा नियम',
+  reportBtn: 'रिपोर्ट करें',
+  blockBtn: 'ब्लॉक करें',
+  reportAndBlockTitle: 'रिपोर्ट या ब्लॉक करें',
+  reportJobTitle: 'इस काम की रिपोर्ट करें',
+  reportUserTitle: 'इस यूज़र की रिपोर्ट करें',
+  reportReasonLabel: 'आप रिपोर्ट क्यों कर रहे हैं?',
+  reportDetailsLabel: 'अतिरिक्त जानकारी (वैकल्पिक)',
+  reportDetailsPlaceholder: 'क्या हुआ, संक्षेप में लिखें...',
+  alsoBlockUserToggle: 'इस यूज़र को ब्लॉक करें और उनकी सभी पोस्ट व चैट छिपाएं',
+  alsoHideJobToggle: 'यह काम मेरे बोर्ड से भी छिपाएं',
+  submitReportBtn: 'रिपोर्ट भेजें',
+  blockOnlyBtn: 'सिर्फ ब्लॉक करें',
+  reportSubmittedMsg: 'रिपोर्ट दर्ज हो गई। काम्सेतु को सुरक्षित रखने के लिए धन्यवाद।',
+  alreadyReportedMsg: 'आप इसकी रिपोर्ट पहले ही भेज चुके हैं।',
+  blockedSuccessMsg: 'ब्लॉक किया गया और आपकी सूची से हटा दिया गया।',
+  blockedListTitle: 'ब्लॉक किए गए खाते और छिपे काम',
+  blockedListEmpty: 'कोई ब्लॉक खाता या छिपा हुआ काम नहीं है।',
+  unblockBtn: 'अनब्लॉक करें',
+  unhideJobBtn: 'फिर से दिखाएं',
+  signInReasonReport: 'रिपोर्ट या ब्लॉक करने के लिए साइन इन करें।',
+  confirmBlockUserBtn: 'यूज़र ब्लॉक करें',
+  privacyPolicyLink: 'प्राइवेसी पॉलिसी',
+  termsOfUseLink: 'नियम और शर्तें',
+  dpdpConsentCheckbox:
+    'मैं प्राइवेसी पॉलिसी और शर्तों से सहमत हूँ, और DPDP Act 2023 के तहत अपनी प्रोफ़ाइल जानकारी के उपयोग की सहमति देता/देती हूँ।',
+  dpdpConsentRequiredErr: 'आगे बढ़ने से पहले कृपया प्राइवेसी पॉलिसी और सहमति बॉक्स चुनें।',
+  dpdpConsentedStatus: 'DPDP सहमति दर्ज है',
+  legalPrivacyTitle: 'प्राइवेसी पॉलिसी (DPDP Act 2023)',
+  legalTermsTitle: 'उपयोग की शर्तें और सुरक्षा नियम',
+  legalPrivacySections: [
+    {
+      heading: '1. हम कौन-सी जानकारी लेते हैं',
+      body: 'KaamSetu केवल आपका नाम, भूमिका (कामगार या दुकानदार), शहर/इलाका, भाषा और कौशल लेता है ताकि पास के काम और मददगार जुड़ सकें।',
+    },
+    {
+      heading: '2. फोन नंबर और ईमेल सुरक्षा',
+      body: 'आपका निजी ईमेल और फोन केवल आपके वॉल्ट में सुरक्षित रहता है। दुकान का संपर्क नंबर केवल लॉगिन किए यूज़र को दिखता है जब दुकानदार इसकी अनुमति दे।',
+    },
+    {
+      heading: '3. कामगार की लाइव लोकेशन निजी रहती है',
+      body: 'आपकी लाइव GPS लोकेशन या खोजा गया पिन केवल ब्राउज़र में दूरी गिनने के लिए रहता है और डेटाबेस में सेव नहीं होता।',
+    },
+    {
+      heading: '4. DPDP Act 2023 के तहत आपके अधिकार',
+      body: 'आप अपनी प्रोफ़ाइल कभी भी देख, बदल या हटा सकते हैं, गलत खातों को ब्लॉक कर सकते हैं और डेटा हटाने का अनुरोध कर सकते हैं।',
+    },
+  ],
+  legalTermsSections: [
+    {
+      heading: '1. बिना शुल्क का मंच (Zero-Fee)',
+      body: 'KaamSetu कामगारों और दुकानदारों के लिए मुफ़्त है। किसी से रजिस्ट्रेशन फीस, जमानत या एडवांस पैसे मांगना सख्त मना है।',
+    },
+    {
+      heading: '2. सही काम और सही पगार',
+      body: 'दुकानदार सही तारीख, समय, काम की जगह और पगार लिखें। स्पैम रोकने के लिए 24 घंटे में अधिकतम 5 पोस्ट की सीमा है।',
+    },
+    {
+      heading: '3. सम्मानजनक व्यवहार और रेटिंग',
+      body: 'दोनों पक्ष सम्मान से बात करें और तय समय का पालन करें या ऐप में स्पष्ट रद्द करें। काम पूरा होने के बाद सच्ची रेटिंग दें।',
+    },
+  ],
+  grievanceNote: 'डेटा सहायता: privacy@kaamsetu.local · प्रोफ़ाइल में कभी भी जानकारी बदलें।',
+  markWorkCompletedBtn: 'काम पूरा हुआ',
+  rateShopkeeperBtn: 'दुकानदार को रेट करें',
+  rateWorkerBtn: 'कामगार को रेट करें',
+  ratingModalTitle: 'काम का अनुभव रेट करें',
+  ratingStarsLabel: '1 से 5 स्टार चुनें',
+  ratingQuickTagsLabel: 'त्वरित टैग (अधिकतम 4 चुनें)',
+  ratingCommentLabel: 'छोटी टिप्पणी (वैकल्पिक)',
+  ratingCommentPlaceholder: 'जैसे: काम के बाद समय पर पैसे मिले...',
+  submitRatingBtn: 'रेटिंग सेव करें',
+  ratingStarsRequiredErr: 'सेव करने से पहले कृपया 1 से 5 स्टार चुनें।',
+  ratingSubmittedBadge: 'रेटेड',
+  myRatingsTitle: 'मेरी रेटिंग और फीडबैक',
+  noRatingsYet: 'अभी तक कोई रेटिंग नहीं मिली है।',
+  ratingCountLabel: 'रेटिंग',
+  newEmployerLabel: 'नया',
+  ratingTags: {
+    on_time_pay: 'समय पर भुगतान',
+    clear_work: 'स्पष्ट काम',
+    respectful: 'सम्मानजनक व्यवहार',
+    safe_workplace: 'सुरक्षित जगह',
+    fair_wage: 'सही पगार',
+    late_pay: 'देरी से भुगतान',
+    unclear_work: 'अस्पष्ट काम',
+    punctual: 'समय का पाबंद',
+    hardworking: 'मेहनती',
+    polite: 'विनम्र',
+    skilled: 'कुशल',
+    reliable: 'भरोसेमंद',
+  },
+  reportReasons: {
+    advance_fee_scam: 'पैसे या एडवांस फीस मांग रहा है',
+    fake_job: 'नकली या गलत काम की पोस्ट',
+    abusive_behavior: 'अभद्र व्यवहार',
+    harassment: 'परेशान करना / स्पैम कॉल',
+    wrong_info: 'गलत पगार या गलत जगह',
+    spam: 'स्पैम / बार-बार पोस्ट',
+    other: 'अन्य सुरक्षा समस्या',
+  },
   schedules: {
     today: 'आज',
     tomorrow: 'कल',
@@ -1315,6 +1625,128 @@ const mr: TranslationDict = {
   updateAvailableMsg: 'नवीन आवृत्ती उपलब्ध आहे — रीफ्रेश करण्यासाठी टॅप करा',
   refreshNowBtn: 'रीफ्रेश करा',
   dismissBtn: 'बंद करा',
+  setYourAreaTitle: 'कामे पाहण्यासाठी तुमचा परिसर निवडा',
+  setYourAreaSub:
+    'जवळची कामे पाहण्यासाठी थेट GPS सुरू करा किंवा तुमचे शहर, बाजार किंवा 6-अंकी पिन कोड शोधा.',
+  searchAreaInputPlaceholder: 'शहर, बाजार किंवा 6-अंकी पिन कोड शोधा...',
+  manualAreaActiveBadge: 'परिसर निवडला आहे',
+  useAnotherAreaBtn: 'दुसरा परिसर / पिन निवडा',
+  showJobsWithoutLocationToggle: 'लोकेशन नसलेली कामेही दाखवा',
+  showJobsWithoutLocationHint: 'मॅप पिन नसलेली जुनी कामे समाविष्ट करा',
+  approximateLocationBanner: 'अंदाजे ठिकाण - कृपया मॅपवर पक्के करा',
+  approximateLocationSub:
+    'हा पिन AI ने अंदाजे लावला आहे. काम पोस्ट करण्यापूर्वी पिन अचूक दुकानावर हलवा किंवा खाली पुष्टी करा दाबा.',
+  confirmMapPinBtn: 'मॅपवर पिन पक्का करा',
+  locationConfirmedBadge: 'पिन पक्का झाला',
+  approximateBadge: 'अंदाजे',
+  confirmApproximatePinErr:
+    'प्रकाशित करण्यापूर्वी कृपया मॅपवरील अंदाजे पिन तपासा आणि पक्का करा.',
+  areaNotFoundErr:
+    'ते शहर, परिसर किंवा पिन कोड सापडला नाही. कृपया यादीतून निवडा.',
+  neverPayBannerTitle: 'काम मिळवण्यासाठी कधीही पैसे देऊ नका',
+  neverPayBannerSub:
+    'कोणताही खरा दुकानदार नोंदणी शुल्क, अनामत किंवा अ‍ॅडव्हान्स UPI मागत नाही. पैसे मागणाऱ्याची लगेच तक्रार करा.',
+  safetyRulesBtn: 'सुरक्षा नियम',
+  reportBtn: 'तक्रार करा',
+  blockBtn: 'ब्लॉक करा',
+  reportAndBlockTitle: 'तक्रार किंवा ब्लॉक करा',
+  reportJobTitle: 'या कामाची तक्रार करा',
+  reportUserTitle: 'या वापरकर्त्याची तक्रार करा',
+  reportReasonLabel: 'तक्रारीचे कारण निवडा',
+  reportDetailsLabel: 'अधिक माहिती (ऐच्छिक)',
+  reportDetailsPlaceholder: 'काय घडले ते थोडक्यात लिहा...',
+  alsoBlockUserToggle: 'या वापरकर्त्याला ब्लॉक करा आणि त्यांच्या सर्व पोस्ट व चॅट लपवा',
+  alsoHideJobToggle: 'हे काम माझ्या यादीतूनही लपवा',
+  submitReportBtn: 'तक्रार पाठवा',
+  blockOnlyBtn: 'फक्त ब्लॉक करा',
+  reportSubmittedMsg: 'तक्रार नोंदवली आहे. काम्सेतु सुरक्षित ठेवल्याबद्दल धन्यवाद.',
+  alreadyReportedMsg: 'तुम्ही याची तक्रार आधीच नोंदवली आहे.',
+  blockedSuccessMsg: 'ब्लॉक केले आणि तुमच्या यादीतून लपवले.',
+  blockedListTitle: 'ब्लॉक केलेली खाती आणि लपवलेली कामे',
+  blockedListEmpty: 'कोणतेही ब्लॉक केलेले खाते किंवा लपवलेले काम नाही.',
+  unblockBtn: 'अनब्लॉक करा',
+  unhideJobBtn: 'पुन्हा दाखवा',
+  signInReasonReport: 'तक्रार किंवा ब्लॉक करण्यासाठी साइन इन करा.',
+  confirmBlockUserBtn: 'वापरकर्ता ब्लॉक करा',
+  privacyPolicyLink: 'गोपनीयता धोरण',
+  termsOfUseLink: 'वापराच्या अटी',
+  dpdpConsentCheckbox:
+    'मी गोपनीयता धोरण आणि अटींशी सहमत आहे आणि DPDP Act 2023 अंतर्गत माझ्या प्रोफाइल डेटाच्या वापरास संमती देतो/देते.',
+  dpdpConsentRequiredErr: 'पुढे जाण्यासाठी कृपया गोपनीयता धोरण आणि संमती बॉक्स निवडा.',
+  dpdpConsentedStatus: 'DPDP संमती नोंदवली आहे',
+  legalPrivacyTitle: 'गोपनीयता धोरण (DPDP Act 2023)',
+  legalTermsTitle: 'वापराच्या अटी आणि सुरक्षा नियम',
+  legalPrivacySections: [
+    {
+      heading: '1. आम्ही कोणता डेटा गोळा करतो',
+      body: 'KaamSetu फक्त तुमचे नाव, भूमिका (कामगार किंवा दुकानदार), शहर/परिसर, भाषा आणि कौशल्ये गोळा करतो जेणेकरून स्थानिक काम जोडता येईल.',
+    },
+    {
+      heading: '2. फोन नंबर आणि ईमेल संरक्षण',
+      body: 'तुमचा वैयक्तिक ईमेल आणि फोन नंबर खाजगी तिजोरीत सुरक्षित राहतो. कामाचा फोन फक्त साइन-इन केलेल्या वापरकर्त्यांना आणि परवानगी असल्यासच दिसतो.',
+    },
+    {
+      heading: '3. कामगाराचे थेट लोकेशन खाजगी राहते',
+      body: 'तुमचे थेट GPS किंवा शोधलेला पिन कोड फक्त ब्राउझरमध्ये अंतर मोजण्यासाठी वापरला जातो आणि डेटाबेसमध्ये सेव्ह केला जात नाही.',
+    },
+    {
+      heading: '4. DPDP Act 2023 अंतर्गत हक्क',
+      body: 'तुम्ही तुमचा डेटा कधीही पाहू, बदलू किंवा संमती मागे घेऊ शकता, तसेच गैरवर्तन करणाऱ्या खात्यांना ब्लॉक करू शकता.',
+    },
+  ],
+  legalTermsSections: [
+    {
+      heading: '1. मोफत व्यासपीठ (Zero-Fee)',
+      body: 'KaamSetu मोफत आहे. कामगारांकडून नोंदणी शुल्क, ठेव किंवा आगाऊ पैसे मागणे सक्त मनाई आहे.',
+    },
+    {
+      heading: '2. अचूक काम आणि पगार माहिती',
+      body: 'दुकानदारांनी कामाची तारीख, वेळ, ठिकाण आणि पगार स्पष्ट लिहावा. स्पॅम रोखण्यासाठी २४ तासांत कमाल ५ पोस्टची मर्यादा आहे.',
+    },
+    {
+      heading: '3. आदराने वागणूक आणि रेटिंग',
+      body: 'दोन्ही बाजूंनी आदराने संवाद साधावा आणि ठरलेली वेळ पाळावी. काम पूर्ण झाल्यानंतर प्रामाणिक रेटिंग द्यावे.',
+    },
+  ],
+  grievanceNote: 'डेटा मदत: privacy@kaamsetu.local · प्रोफाइलमधून माहिती कधीही बदला.',
+  markWorkCompletedBtn: 'काम पूर्ण झाले',
+  rateShopkeeperBtn: 'दुकानदाराला रेट करा',
+  rateWorkerBtn: 'कामगाराला रेट करा',
+  ratingModalTitle: 'कामाचा अनुभव रेट करा',
+  ratingStarsLabel: '1 ते 5 तारे निवडा',
+  ratingQuickTagsLabel: 'झटपट टॅग (कमाल 4 निवडा)',
+  ratingCommentLabel: 'छोटी प्रतिक्रिया (ऐच्छिक)',
+  ratingCommentPlaceholder: 'उदा. वेळेत पगार मिळाला...',
+  submitRatingBtn: 'रेटिंग जतन करा',
+  ratingStarsRequiredErr: 'जतन करण्यापूर्वी कृपया 1 ते 5 तारे निवडा.',
+  ratingSubmittedBadge: 'रेट केले',
+  myRatingsTitle: 'माझे रेटिंग आणि अभिप्राय',
+  noRatingsYet: 'अद्याप कोणतेही रेटिंग मिळालेले नाही.',
+  ratingCountLabel: 'रेटिंग',
+  newEmployerLabel: 'नवीन',
+  ratingTags: {
+    on_time_pay: 'वेळेत पगार',
+    clear_work: 'स्पष्ट काम',
+    respectful: 'आदरयुक्त वागणूक',
+    safe_workplace: 'सुरक्षित ठिकाण',
+    fair_wage: 'योग्य पगार',
+    late_pay: 'उशिरा पगार',
+    unclear_work: 'अस्पष्ट काम',
+    punctual: 'वेळेवर येणारे',
+    hardworking: 'कष्टाळू',
+    polite: 'नम्र',
+    skilled: 'कुशल',
+    reliable: 'विश्वासू',
+  },
+  reportReasons: {
+    advance_fee_scam: 'पैसे किंवा अ‍ॅडव्हान्स फी मागत आहे',
+    fake_job: 'बनावट किंवा चुकीची जाहिरात',
+    abusive_behavior: 'गैरवर्तन किंवा शिवीगाळ',
+    harassment: 'त्रास देणे / स्पॅम कॉल',
+    wrong_info: 'चुकीचा पगार किंवा पत्ता',
+    spam: 'स्पॅम / पुन्हा पुन्हा पोस्ट',
+    other: 'इतर सुरक्षा समस्या',
+  },
   schedules: {
     today: 'आज',
     tomorrow: 'उद्या',
@@ -1580,6 +2012,128 @@ const bn: TranslationDict = {
   updateAvailableMsg: 'নতুন সংস্করণ এসেছে — রিফ্রেশ করতে ট্যাপ করুন',
   refreshNowBtn: 'রিফ্রেশ করুন',
   dismissBtn: 'বাতিল করুন',
+  setYourAreaTitle: 'কাজ দেখতে আপনার এলাকা সেট করুন',
+  setYourAreaSub:
+    'কাছের কাজ দেখতে লাইভ GPS চালু করুন অথবা আপনার শহর, বাজার বা ৬-সংখ্যার পিন কোড খুঁজুন।',
+  searchAreaInputPlaceholder: 'শহর, বাজার বা ৬-সংখ্যার পিন কোড লিখুন...',
+  manualAreaActiveBadge: 'এলাকা সেট আছে',
+  useAnotherAreaBtn: 'অন্য এলাকা / পিন বাছুন',
+  showJobsWithoutLocationToggle: 'লোকেশন ছাড়া কাজও দেখান',
+  showJobsWithoutLocationHint: 'ম্যাপ পিন না থাকা পুরনো কাজগুলো দেখান',
+  approximateLocationBanner: 'আনুমানিক অবস্থান - দয়া করে ম্যাপে নিশ্চিত করুন',
+  approximateLocationSub:
+    'এই পিনটি AI থেকে আনুমানিকভাবে বসানো হয়েছে। প্রকাশ করার আগে পিনটি সঠিক দোকানে সরান বা নিচে নিশ্চিত করুন চাপুন।',
+  confirmMapPinBtn: 'ম্যাপে পিন নিশ্চিত করুন',
+  locationConfirmedBadge: 'পিন নিশ্চিত',
+  approximateBadge: 'আনুমানিক',
+  confirmApproximatePinErr:
+    'পোস্ট প্রকাশ করার আগে দয়া করে ম্যাপে আনুমানিক পিনটি নিশ্চিত বা ঠিক করুন।',
+  areaNotFoundErr:
+    'সেই শহর, এলাকা বা পিন কোড পাওয়া যায়নি। অনুগ্রহ করে তালিকা থেকে বাছুন।',
+  neverPayBannerTitle: 'কাজ পাওয়ার জন্য কখনোই টাকা দেবেন না',
+  neverPayBannerSub:
+    'কোনো আসল দোকানদার রেজিস্ট্রেশন ফি, সিকিউরিটি ডিপোজিট বা অগ্রিম UPI চান না। টাকা চাইলে সাথে সাথে রিপোর্ট করুন।',
+  safetyRulesBtn: 'নিরাপত্তা নিয়ম',
+  reportBtn: 'রিপোর্ট করুন',
+  blockBtn: 'ব্লক করুন',
+  reportAndBlockTitle: 'রিপোর্ট বা ব্লক করুন',
+  reportJobTitle: 'এই কাজের পোস্টটি রিপোর্ট করুন',
+  reportUserTitle: 'এই ব্যবহারকারীকে রিপোর্ট করুন',
+  reportReasonLabel: 'কেন রিপোর্ট করছেন?',
+  reportDetailsLabel: 'অতিরিক্ত তথ্য (ঐচ্ছিক)',
+  reportDetailsPlaceholder: 'কী হয়েছে সংক্ষেপে লিখুন...',
+  alsoBlockUserToggle: 'এই ব্যবহারকারীকে ব্লক করুন এবং তার সব পোস্ট ও চ্যাট লুকান',
+  alsoHideJobToggle: 'আমার বোর্ড থেকেও এই কাজটি লুকিয়ে রাখুন',
+  submitReportBtn: 'রিপোর্ট পাঠান',
+  blockOnlyBtn: 'শুধু ব্লক করুন',
+  reportSubmittedMsg: 'রিপোর্ট জমা হয়েছে। কামসেতু নিরাপদ রাখতে সাহায্য করার জন্য ধন্যবাদ।',
+  alreadyReportedMsg: 'আপনি ইতিমধ্যেই এটির বিরুদ্ধে রিপোর্ট করেছেন।',
+  blockedSuccessMsg: 'ব্লক করা হয়েছে এবং আপনার তালিকা থেকে সরানো হয়েছে।',
+  blockedListTitle: 'ব্লক করা অ্যাকাউন্ট ও লুকানো কাজ',
+  blockedListEmpty: 'কোনো ব্লক করা অ্যাকাউন্ট বা লুকানো কাজ নেই।',
+  unblockBtn: 'আনব্লক করুন',
+  unhideJobBtn: 'আবার দেখান',
+  signInReasonReport: 'রিপোর্ট বা ব্লক করতে অনুগ্রহ করে সাইন ইন করুন।',
+  confirmBlockUserBtn: 'ব্যবহারকারী ব্লক করুন',
+  privacyPolicyLink: 'গোপনীয়তা নীতি',
+  termsOfUseLink: 'ব্যবহারের শর্তাবলী',
+  dpdpConsentCheckbox:
+    'আমি গোপনীয়তা নীতি এবং ব্যবহারের শর্তাবলীতে সম্মত এবং DPDP Act 2023 অনুযায়ী আমার প্রোফাইল ডেটা ব্যবহারে সম্মতি দিচ্ছি।',
+  dpdpConsentRequiredErr: 'এগিয়ে যেতে অনুগ্রহ করে গোপনীয়তা নীতি ও সম্মতি বক্সে টিক দিন।',
+  dpdpConsentedStatus: 'DPDP সম্মতি সংরক্ষিত হয়েছে',
+  legalPrivacyTitle: 'গোপনীয়তা নীতি (DPDP Act 2023)',
+  legalTermsTitle: 'ব্যবহারের শর্তাবলী ও নিরাপত্তা নিয়ম',
+  legalPrivacySections: [
+    {
+      heading: '1. আমরা কী তথ্য সংগ্রহ করি',
+      body: 'KaamSetu শুধু আপনার নাম, ভূমিকা (কর্মী বা দোকানদার), শহর/এলাকা, ভাষা ও দক্ষতা সংগ্রহ করে যাতে কাছাকাছি কাজের সাথে যুক্ত করা যায়।',
+    },
+    {
+      heading: '2. ফোন নম্বর ও ইমেইল সুরক্ষা',
+      body: 'আপনার ব্যক্তিগত ইমেইল ও ফোন শুধু আপনার নিজস্ব ভল্টে সুরক্ষিত থাকে। দোকানের নম্বর কেবল লগইন করা ব্যবহারকারীরা দেখতে পান এবং তা দোকানদারের অনুমতিতে।',
+    },
+    {
+      heading: '3. কর্মীর লাইভ লোকেশন ব্যক্তিগত থাকে',
+      body: 'আপনার লাইভ GPS বা সার্চ করা পিন শুধু ব্রাউজারে দূরত্ব মাপার জন্য ব্যবহার হয় এবং ডেটাবেসে সংরক্ষণ করা হয় না।',
+    },
+    {
+      heading: '4. DPDP Act 2023 অনুযায়ী আপনার অধিকার',
+      body: 'আপনি যেকোনো সময় আপনার তথ্য দেখতে, বদলাতে বা সম্মতি প্রত্যাহার করতে পারেন এবং অপব্যবহারকারীকে ব্লক করতে পারেন।',
+    },
+  ],
+  legalTermsSections: [
+    {
+      heading: '1. বিনামূল্যের প্ল্যাটফর্ম (Zero-Fee)',
+      body: 'KaamSetu সম্পূর্ণ বিনামূল্যের। কাজের জন্য রেজিস্ট্রেশন ফি, জামানত বা অগ্রিম টাকা চাওয়া সম্পূর্ণ নিষিদ্ধ।',
+    },
+    {
+      heading: '2. সঠিক কাজ ও মজুরি',
+      body: 'দোকানদারদের সঠিক তারিখ, সময়, অবস্থান ও মজুরি লিখতে হবে। স্প্যাম এড়াতে ২৪ ঘণ্টায় সর্বোচ্চ ৫টি পোস্ট করা যাবে।',
+    },
+    {
+      heading: '3. শালীন আচরণ ও রেটিং',
+      body: 'উভয় পক্ষকে সম্মানজনক আচরণ করতে হবে এবং নির্ধারিত সময় মানতে হবে। কাজ শেষে সৎ রেটিং দিন।',
+    },
+  ],
+  grievanceNote: 'ডেটা সহায়তা: privacy@kaamsetu.local · প্রোফাইল থেকে যেকোনো সময় তথ্য বদলান।',
+  markWorkCompletedBtn: 'কাজ সম্পন্ন হয়েছে',
+  rateShopkeeperBtn: 'দোকানদারকে রেট দিন',
+  rateWorkerBtn: 'কর্মীকে রেট দিন',
+  ratingModalTitle: 'কাজের অভিজ্ঞতা রেট করুন',
+  ratingStarsLabel: '১ থেকে ৫ স্টার বেছে নিন',
+  ratingQuickTagsLabel: 'দ্রুত ট্যাগ (সর্বোচ্চ ৪টি)',
+  ratingCommentLabel: 'সংক্ষিপ্ত মন্তব্য (ঐচ্ছিক)',
+  ratingCommentPlaceholder: 'যেমন: কাজ শেষে সময়মতো টাকা পেয়েছি...',
+  submitRatingBtn: 'রেটিং সেভ করুন',
+  ratingStarsRequiredErr: 'সেভ করার আগে অনুগ্রহ করে ১ থেকে ৫ স্টার দিন।',
+  ratingSubmittedBadge: 'রেটেড',
+  myRatingsTitle: 'আমার রেটিং ও মতামত',
+  noRatingsYet: 'এখনো কোনো রেটিং পাওয়া যায়নি।',
+  ratingCountLabel: 'রেটিং',
+  newEmployerLabel: 'নতুন',
+  ratingTags: {
+    on_time_pay: 'সময়মতো বেতন',
+    clear_work: 'স্পষ্ট কাজ',
+    respectful: 'ভদ্র ব্যবহার',
+    safe_workplace: 'নিরাপদ পরিবেশ',
+    fair_wage: 'ন্যায্য মজুরি',
+    late_pay: 'দেরিতে পেমেন্ট',
+    unclear_work: 'অস্পষ্ট কাজ',
+    punctual: 'সময়নিষ্ঠ',
+    hardworking: 'পরিশ্রমী',
+    polite: 'ভদ্র',
+    skilled: 'দক্ষ',
+    reliable: 'বিশ্বস্ত',
+  },
+  reportReasons: {
+    advance_fee_scam: 'টাকা বা অগ্রিম ফি চাইছে',
+    fake_job: 'ভুয়া বা ভুল কাজের পোস্ট',
+    abusive_behavior: 'খারাপ বা অশালীন আচরণ',
+    harassment: 'হয়রানি / স্প্যাম কল',
+    wrong_info: 'ভুল মজুরি বা ভুল ঠিকানা',
+    spam: 'স্প্যাম / বারবার পোস্ট',
+    other: 'অন্যান্য নিরাপত্তা সমস্যা',
+  },
   schedules: {
     today: 'আজ',
     tomorrow: 'আগামীকাল',
@@ -1845,6 +2399,128 @@ const ta: TranslationDict = {
   updateAvailableMsg: 'புதிய பதிப்பு உள்ளது — புதுப்பிக்கத் தட்டவும்',
   refreshNowBtn: 'புதுப்பி',
   dismissBtn: 'மூடு',
+  setYourAreaTitle: 'வேலைகளைப் பார்க்க உங்கள் பகுதியை அமைக்கவும்',
+  setYourAreaSub:
+    'அருகிலுள்ள வேலைகளைப் பார்க்க நேரலை GPS-ஐ இயக்கவும் அல்லது உங்கள் நகரம், சந்தை அல்லது 6-இலக்க பின்கோடைத் தேடவும்.',
+  searchAreaInputPlaceholder: 'நகரம், சந்தை அல்லது 6-இலக்க பின்கோட் தேடுங்கள்...',
+  manualAreaActiveBadge: 'பகுதி அமைக்கப்பட்டது',
+  useAnotherAreaBtn: 'வேறு பகுதி / பின்கோட் தேர்வு செய்',
+  showJobsWithoutLocationToggle: 'இடம் இல்லாத வேலைகளையும் காட்டு',
+  showJobsWithoutLocationHint: 'வரைபட பின் இல்லாத பழைய வேலைகளையும் காட்டு',
+  approximateLocationBanner: 'தோராயமான இடம் - வரைபடத்தில் உறுதிப்படுத்தவும்',
+  approximateLocationSub:
+    'இந்த பின் AI உரையிலிருந்து தானாக வைக்கப்பட்டது. வெளியிடும் முன் கடையின் சரியான இடத்திற்கு பின்-ஐ நகர்த்தவும் அல்லது கீழே உறுதிப்படுத்தவும்.',
+  confirmMapPinBtn: 'வரைபடத்தில் பின்-ஐ உறுதி செய்',
+  locationConfirmedBadge: 'பின் உறுதி செய்யப்பட்டது',
+  approximateBadge: 'தோராயமானது',
+  confirmApproximatePinErr:
+    'வெளியிடும் முன் வரைபடத்தில் உள்ள தோராயமான பின்-ஐ உறுதிப்படுத்தவும் அல்லது நகர்த்தவும்.',
+  areaNotFoundErr:
+    'அந்த நகரம், பகுதி அல்லது பின்கோட் கிடைக்கவில்லை. பரிந்துரைகளிலிருந்து தேர்வு செய்யவும்.',
+  neverPayBannerTitle: 'வேலை பெற ஒருபோதும் பணம் கொடுக்காதீர்கள்',
+  neverPayBannerSub:
+    'உண்மையான கடைக்காரர்கள் பதிவுக் கட்டணம், டெபாசிட் அல்லது முன்பணம் கேட்க மாட்டார்கள். பணம் கேட்பவர்களை உடனே புகார் செய்யவும்.',
+  safetyRulesBtn: 'பாதுகாப்பு விதிகள்',
+  reportBtn: 'புகார் செய்',
+  blockBtn: 'தடு (Block)',
+  reportAndBlockTitle: 'புகார் அல்லது தடுப்பு',
+  reportJobTitle: 'இந்த வேலை பதிவைப் புகார் செய்',
+  reportUserTitle: 'இந்தப் பயனரைப் புகார் செய்',
+  reportReasonLabel: 'புகார் செய்வதற்கான காரணம்?',
+  reportDetailsLabel: 'கூடுதல் விவரம் (விருப்பம்)',
+  reportDetailsPlaceholder: 'என்ன நடந்தது என்பதை சுருக்கமாக எழுதவும்...',
+  alsoBlockUserToggle: 'இந்தப் பயனரைத் தடுத்து அவர்களின் பதிவுகள் & அரட்டைகளை மறைக்கவும்',
+  alsoHideJobToggle: 'என் வேலைப் பலகையிலிருந்தும் இந்த வேலையை மறைக்கவும்',
+  submitReportBtn: 'புகாரை அனுப்பு',
+  blockOnlyBtn: 'தடுக்க மட்டும்',
+  reportSubmittedMsg: 'புகார் பதிவு செய்யப்பட்டது. KaamSetu-வை பாதுகாப்பாக வைத்திருக்க உதவியதற்கு நன்றி.',
+  alreadyReportedMsg: 'இதற்கான புகாரை நீங்கள் ஏற்கனவே பதிவு செய்துள்ளீர்கள்.',
+  blockedSuccessMsg: 'தடுக்கப்பட்டு உங்கள் பார்வையிலிருந்து மறைக்கப்பட்டது.',
+  blockedListTitle: 'தடுக்கப்பட்ட கணக்குகள் & மறைக்கப்பட்ட வேலைகள்',
+  blockedListEmpty: 'தடுக்கப்பட்ட கணக்குகள் அல்லது மறைக்கப்பட்ட வேலைகள் இல்லை.',
+  unblockBtn: 'தடையை நீக்கு',
+  unhideJobBtn: 'மீண்டும் காட்டு',
+  signInReasonReport: 'புகார் செய்ய அல்லது தடுக்க உள்நுழையவும்.',
+  confirmBlockUserBtn: 'பயனரைத் தடு',
+  privacyPolicyLink: 'தனியுரிமைக் கொள்கை',
+  termsOfUseLink: 'பயன்பாட்டு விதிகள்',
+  dpdpConsentCheckbox:
+    'தனியுரிமைக் கொள்கை மற்றும் பயன்பாட்டு விதிகளை ஏற்றுக்கொள்கிறேன்; DPDP Act 2023-ன் கீழ் என் சுயவிவரத் தரவைப் பயன்படுத்த சம்மதிக்கிறேன்.',
+  dpdpConsentRequiredErr: 'தொடர தனியுரிமைக் கொள்கை மற்றும் சம்மதப் பெட்டியைத் தேர்ந்தெடுக்கவும்.',
+  dpdpConsentedStatus: 'DPDP சம்மதம் பதிவு செய்யப்பட்டது',
+  legalPrivacyTitle: 'தனியுரிமைக் கொள்கை (DPDP Act 2023)',
+  legalTermsTitle: 'பயன்பாட்டு விதிகள் & பாதுகாப்பு',
+  legalPrivacySections: [
+    {
+      heading: '1. நாங்கள் சேகரிக்கும் தகவல்கள்',
+      body: 'உள்ளூர் வேலை மற்றும் உதவியாளர்களை இணைக்க மட்டுமே KaamSetu உங்கள் பெயர், பங்கு (தொழிலாளர்/கடைக்காரர்), நகரம்/பகுதி, மொழி மற்றும் திறன்களைச் சேகரிக்கிறது.',
+    },
+    {
+      heading: '2. தொலைபேசி எண் & மின்னஞ்சல் பாதுகாப்பு',
+      body: 'உங்கள் தனிப்பட்ட மின்னஞ்சல் மற்றும் எண் உரிமையாளர் பெட்டகத்தில் பாதுகாப்பாக இருக்கும். கடைக்காரர் அனுமதித்தால் மட்டுமே உள்நுழைந்தவர்களுக்கு வேலை எண் தெரியும்.',
+    },
+    {
+      heading: '3. தொழிலாளரின் நேரலை இருப்பிடம் தனிப்பட்டது',
+      body: 'உங்கள் நேரலை GPS அல்லது தேடிய பின்கோட் தூரத்தைக் கணக்கிட உலாவியில் மட்டுமே இருக்கும்; தரவுத்தளத்தில் சேமிக்கப்படாது.',
+    },
+    {
+      heading: '4. DPDP Act 2023 உரிமைகள்',
+      body: 'நீங்கள் எப்போது வேண்டுமானாலும் உங்கள் தகவலைப் பார்க்கலாம், மாற்றலாம், சம்மதத்தைத் திரும்பப் பெறலாம் அல்லது தவறானவர்களைத் தடுக்கலாம்.',
+    },
+  ],
+  legalTermsSections: [
+    {
+      heading: '1. கட்டணமில்லா தளம் (Zero-Fee)',
+      body: 'KaamSetu இலவசம். வேலைக்காக பதிவுக் கட்டணம், டெபாசிட் அல்லது முன்பணம் கேட்பது கடுமையாகத் தடைசெய்யப்பட்டுள்ளது.',
+    },
+    {
+      heading: '2. உண்மையான வேலை & கூலி விவரம்',
+      body: 'கடைக்காரர்கள் சரியான தேதி, நேரம், இடம் மற்றும் கூலியைக் குறிப்பிட வேண்டும். ஸ்பாம் தடுக்க 24 மணி நேரத்தில் அதிகபட்சம் 5 பதிவுகள் மட்டுமே.',
+    },
+    {
+      heading: '3. மரியாதையான நடத்தை & மதிப்பீடு',
+      body: 'இரு தரப்பினரும் மரியாதையுடன் நடந்து, ஒப்புக்கொண்ட நேரத்தைப் பின்பற்ற வேண்டும். வேலை முடிந்ததும் நேர்மையான மதிப்பீடு வழங்கவும்.',
+    },
+  ],
+  grievanceNote: 'தரவு உதவி: privacy@kaamsetu.local · சுயவிவரத்தில் தகவலை எப்போதும் மாற்றலாம்.',
+  markWorkCompletedBtn: 'வேலை முடிந்தது',
+  rateShopkeeperBtn: 'கடைக்காரரை மதிப்பிடு',
+  rateWorkerBtn: 'தொழிலாளரை மதிப்பிடு',
+  ratingModalTitle: 'வேலை அனுபவத்தை மதிப்பிடுங்கள்',
+  ratingStarsLabel: '1 முதல் 5 நட்சத்திரங்கள் தேர்ந்தெடுக்கவும்',
+  ratingQuickTagsLabel: 'விரைவு குறிச்சொற்கள் (அதிகபட்சம் 4)',
+  ratingCommentLabel: 'சிறிய கருத்து (விருப்பம்)',
+  ratingCommentPlaceholder: 'எ.கா: வேலை முடிந்ததும் சரியான நேரத்தில் பணம் கொடுத்தார்...',
+  submitRatingBtn: 'மதிப்பீட்டைச் சேமி',
+  ratingStarsRequiredErr: 'சேமிக்கும் முன் 1 முதல் 5 நட்சத்திரங்களைத் தேர்ந்தெடுக்கவும்.',
+  ratingSubmittedBadge: 'மதிப்பிடப்பட்டது',
+  myRatingsTitle: 'என் மதிப்பீடுகள் & கருத்துகள்',
+  noRatingsYet: 'இதுவரை மதிப்பீடுகள் எதுவும் இல்லை.',
+  ratingCountLabel: 'மதிப்பீடுகள்',
+  newEmployerLabel: 'புதியது',
+  ratingTags: {
+    on_time_pay: 'நேரத்திற்கு சம்பளம்',
+    clear_work: 'தெளிவான வேலை',
+    respectful: 'மரியாதையான நடத்தை',
+    safe_workplace: 'பாதுகாப்பான இடம்',
+    fair_wage: 'நியாயமான கூலி',
+    late_pay: 'தாமதமான பணம்',
+    unclear_work: 'தெளிவற்ற வேலை',
+    punctual: 'நேரந்தவறாதவர்',
+    hardworking: 'கடின உழைப்பாளி',
+    polite: 'பணிவானவர்',
+    skilled: 'திறமையானவர்',
+    reliable: 'நம்பகமானவர்',
+  },
+  reportReasons: {
+    advance_fee_scam: 'பணம் அல்லது முன்பணம் கேட்கிறார்',
+    fake_job: 'போலி அல்லது தவறான வேலை',
+    abusive_behavior: 'தவறான அல்லது அவமதிக்கும் நடத்தை',
+    harassment: 'தொந்தரவு / ஸ்பாம் அழைப்பு',
+    wrong_info: 'தவறான கூலி அல்லது இடம்',
+    spam: 'ஸ்பாம் / மீண்டும் மீண்டும் பதிவு',
+    other: 'பிற பாதுகாப்பு பிரச்சனை',
+  },
   schedules: {
     today: 'இன்று',
     tomorrow: 'நாளை',

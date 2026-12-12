@@ -5,12 +5,14 @@ import {
   Bookmark,
   Calendar,
   CheckCircle2,
+  Flag,
   Loader2,
   MapPin,
   MessageSquare,
   Navigation,
   Phone,
   ShieldCheck,
+  Star,
   Undo2,
   Users,
   Volume2,
@@ -19,15 +21,24 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
 import { withdrawApplicationAtomically } from '../services/cancellation';
-import { BLUEPRINT_LIMITS, JobApplication, JobContactInfo, JobPosting, LanguageCode } from '../types';
+import {
+  BLUEPRINT_LIMITS,
+  EmployerRatingSummary,
+  JobApplication,
+  JobContactInfo,
+  JobPosting,
+  LanguageCode,
+} from '../types';
 import { buildGoogleCalendarUrl, formatDateRangeLabel, formatWage } from '../utils/dates';
 import { formatDistanceKm } from '../utils/geo';
 import { speakTextAloud, stopSpeechPlayback } from '../utils/speechPlayer';
 import { GatedJobAction } from './JobCard';
+import { NeverPayBanner } from './NeverPayBanner';
 
 interface JobDetailsModalProps {
   job: JobPosting | null;
   distanceKm?: number | null;
+  employerRating?: EmployerRatingSummary | null;
   currentUid: string | null;
   currentDisplayName?: string;
   language?: LanguageCode;
@@ -43,11 +54,14 @@ interface JobDetailsModalProps {
   onRequireAuth: (reason: string, action: GatedJobAction, job: JobPosting) => void;
   onCloseRecruitment?: (job: JobPosting) => void;
   onArchive?: (job: JobPosting) => void;
+  onReport?: (job: JobPosting) => void;
+  onOpenSafetyRules?: () => void;
 }
 
 export function JobDetailsModal({
   job,
   distanceKm,
+  employerRating,
   currentUid,
   currentDisplayName = '',
   language = 'en',
@@ -63,6 +77,8 @@ export function JobDetailsModal({
   onRequireAuth,
   onCloseRecruitment,
   onArchive,
+  onReport,
+  onOpenSafetyRules,
 }: JobDetailsModalProps) {
   const [phone, setPhone] = useState<string | null>(null);
   const [loadingPhone, setLoadingPhone] = useState(false);
@@ -184,6 +200,22 @@ export function JobDetailsModal({
             <p className="mt-1 text-sm font-medium text-slate-700">
               {job.shopName} · <span className="text-slate-500 font-normal">{job.employerName}</span>
             </p>
+            {employerRating && employerRating.count > 0 && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-800 font-mono-num">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500 shrink-0" />
+                  <span>{employerRating.average.toFixed(1)}</span>
+                  <span className="text-slate-500 font-normal">
+                    ({employerRating.count} {t.ratingCountLabel})
+                  </span>
+                </span>
+                {employerRating.topTags.map((tag) => (
+                  <span key={tag} className="text-slate-600">
+                    · {t.ratingTags[tag]}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -238,6 +270,8 @@ export function JobDetailsModal({
         <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
           {job.description}
         </div>
+
+        <NeverPayBanner t={t} compact onOpenSafetyRules={onOpenSafetyRules} />
 
         {job.status === 'cancelled' && (
           <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-0.5">
@@ -448,6 +482,24 @@ export function JobDetailsModal({
             <ShieldCheck className="w-4 h-4" />
             <span>{t.askSafetyHelp}</span>
           </button>
+
+          {!isOwner && !isSampleJob && onReport && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!currentUid) {
+                  onRequireAuth(t.signInReasonReport, 'report', job);
+                } else {
+                  onClose();
+                  onReport(job);
+                }
+              }}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl"
+            >
+              <Flag className="w-4 h-4 shrink-0" />
+              <span>{t.reportBtn} / {t.blockBtn}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-100">

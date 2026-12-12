@@ -34,6 +34,46 @@ export type ApplicationStatus =
 
 export type CancelledBy = 'worker' | 'employer';
 
+export type ReportTargetType = 'job' | 'user';
+
+export type ReportReason =
+  | 'advance_fee_scam'
+  | 'fake_job'
+  | 'abusive_behavior'
+  | 'harassment'
+  | 'wrong_info'
+  | 'spam'
+  | 'other';
+
+export const RATING_TAGS_FOR_SHOPPER = [
+  'on_time_pay',
+  'clear_work',
+  'respectful',
+  'safe_workplace',
+  'fair_wage',
+  'late_pay',
+  'unclear_work',
+] as const;
+
+export const RATING_TAGS_FOR_WORKER = [
+  'punctual',
+  'hardworking',
+  'polite',
+  'skilled',
+  'reliable',
+] as const;
+
+export const ALL_RATING_TAGS = [
+  ...RATING_TAGS_FOR_SHOPPER,
+  ...RATING_TAGS_FOR_WORKER,
+] as const;
+
+export type ShopperRatingTag = (typeof RATING_TAGS_FOR_SHOPPER)[number];
+export type WorkerRatingTag = (typeof RATING_TAGS_FOR_WORKER)[number];
+export type RatingTag = (typeof ALL_RATING_TAGS)[number];
+
+export const DPDP_POLICY_VERSION = '2026-01';
+
 export const BLUEPRINT_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   DATE_PATTERN: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
@@ -66,6 +106,11 @@ export const BLUEPRINT_LIMITS = {
   CHAT_LAST_MSG_MAX: 300,
   CHAT_MSG_MAX: 600,
   CANCEL_REASON_MAX: 200,
+  REPORT_DETAILS_MAX: 400,
+  BLOCK_REASON_MAX: 120,
+  RATING_COMMENT_MAX: 300,
+  RATING_TAGS_MAX: 4,
+  DPDP_VERSION_MAX: 20,
 } as const;
 
 export interface UserPublicProfile {
@@ -77,6 +122,9 @@ export interface UserPublicProfile {
   preferredLanguage: LanguageCode;
   skills?: string[];
   preferredCategory?: JobCategory;
+  dpdpConsentAccepted?: boolean;
+  dpdpConsentAt?: unknown;
+  dpdpConsentVersion?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -205,4 +253,54 @@ export interface ChatMessage {
   text: string;
   messageType?: 'text' | 'system';
   createdAt?: unknown;
+}
+
+export interface AbuseReport {
+  id: string;
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  targetJobId?: string;
+  reportedUserId?: string;
+  reason: ReportReason;
+  details?: string;
+  status: 'open';
+  createdAt?: unknown;
+}
+
+export interface BlockedUser {
+  blockedUid: string;
+  blockedName: string;
+  reason?: string;
+  createdAt?: unknown;
+}
+
+export interface BlockedJob {
+  jobId: string;
+  jobTitle: string;
+  shopName: string;
+  createdAt?: unknown;
+}
+
+export interface WorkRating {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  applicationId: string;
+  raterId: string;
+  raterName: string;
+  raterRole: UserRole;
+  rateeId: string;
+  rateeName: string;
+  rateeRole: UserRole;
+  stars: number;
+  tags: RatingTag[];
+  comment?: string;
+  createdAt?: unknown;
+}
+
+export interface EmployerRatingSummary {
+  average: number;
+  count: number;
+  topTags: RatingTag[];
 }

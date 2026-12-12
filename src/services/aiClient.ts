@@ -40,7 +40,8 @@ export interface PlaceSuggestion {
   pincode: string;
   lat: number;
   lng: number;
-  source: 'directory' | 'osm' | 'indiapost';
+  source: 'directory' | 'osm' | 'indiapost' | 'gemini';
+  isApproximate?: boolean;
 }
 
 export interface TranslatedJobFields {
@@ -196,6 +197,8 @@ export async function geocodeAddressClient(
   city?: string;
   area?: string;
   pincode?: string;
+  source?: 'directory' | 'osm' | 'indiapost' | 'gemini';
+  isApproximate?: boolean;
 }> {
   return postOptionalAuth<{
     lat: number;
@@ -204,6 +207,8 @@ export async function geocodeAddressClient(
     city?: string;
     area?: string;
     pincode?: string;
+    source?: 'directory' | 'osm' | 'indiapost' | 'gemini';
+    isApproximate?: boolean;
   }>('/api/geocode', {
     query,
     cityHint,
@@ -262,6 +267,8 @@ export interface AssistantJobPatch {
   lat?: number;
   lng?: number;
   locationLabel?: string;
+  locationApproximate?: boolean;
+  locationSource?: 'directory' | 'osm' | 'indiapost' | 'gemini';
 }
 
 export interface AssistantProfilePatch {

@@ -10,7 +10,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { ArrowLeft, Ban, MessageSquare, Send } from 'lucide-react';
+import { ArrowLeft, Ban, Flag, MessageSquare, Send } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
 import {
@@ -39,6 +39,12 @@ interface ChatViewProps {
   myJobs?: JobPosting[];
   t: TranslationDict;
   onSelectChat: (chatId: string | null) => void;
+  onReportUser?: (target: {
+    userId: string;
+    userName: string;
+    jobId: string;
+    jobTitle: string;
+  }) => void;
 }
 
 function formatLocalizedSystemText(text: string, t: TranslationDict): string {
@@ -64,6 +70,7 @@ export function ChatView({
   myJobs = [],
   t,
   onSelectChat,
+  onReportUser,
 }: ChatViewProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -223,23 +230,50 @@ export function ChatView({
           </div>
         ) : (
           <>
-            <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onSelectChat(null)}
-                aria-label="Back to chats"
-                className="md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 truncate">
-                  {activeThread.workerId === uid
-                    ? activeThread.employerName
-                    : activeThread.workerName}
+            <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onSelectChat(null)}
+                  aria-label="Back to chats"
+                  className="md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 shrink-0"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900 truncate">
+                    {activeThread.workerId === uid
+                      ? activeThread.employerName
+                      : activeThread.workerName}
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">{activeThread.jobTitle}</div>
                 </div>
-                <div className="text-xs text-slate-500 truncate">{activeThread.jobTitle}</div>
               </div>
+              {onReportUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const partnerId =
+                      activeThread.workerId === uid
+                        ? activeThread.employerId
+                        : activeThread.workerId;
+                    const partnerName =
+                      activeThread.workerId === uid
+                        ? activeThread.employerName
+                        : activeThread.workerName;
+                    onReportUser({
+                      userId: partnerId,
+                      userName: partnerName,
+                      jobId: activeThread.jobId,
+                      jobTitle: activeThread.jobTitle,
+                    });
+                  }}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap shrink-0"
+                >
+                  <Flag className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.reportBtn} / {t.blockBtn}</span>
+                </button>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 bg-slate-50/60">

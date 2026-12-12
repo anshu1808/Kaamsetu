@@ -5,6 +5,7 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
 import { BLUEPRINT_LIMITS, JobPosting } from '../types';
 import { sanitizeText } from '../utils/dates';
+import { NeverPayBanner } from './NeverPayBanner';
 
 interface ApplyModalProps {
   job: JobPosting | null;
@@ -14,6 +15,7 @@ interface ApplyModalProps {
   t: TranslationDict;
   onClose: () => void;
   onApplied: () => void;
+  onOpenSafetyRules?: () => void;
 }
 
 export function ApplyModal({
@@ -24,6 +26,7 @@ export function ApplyModal({
   t,
   onClose,
   onApplied,
+  onOpenSafetyRules,
 }: ApplyModalProps) {
   const [phone, setPhone] = useState(defaultPhone);
   const [note, setNote] = useState('');
@@ -104,6 +107,10 @@ export function ApplyModal({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        <div className="mb-4">
+          <NeverPayBanner t={t} compact onOpenSafetyRules={onOpenSafetyRules} />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

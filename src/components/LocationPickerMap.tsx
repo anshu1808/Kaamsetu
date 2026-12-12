@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { LocateFixed } from 'lucide-react';
+import { AlertTriangle, LocateFixed } from 'lucide-react';
 
 interface LocationPickerMapProps {
   lat: number | null;
@@ -11,11 +11,15 @@ interface LocationPickerMapProps {
   userGpsCoords?: { lat: number; lng: number } | null;
   allowedRadiusKm?: number;
   recenterLabel?: string;
+  isApproximate?: boolean;
+  approximateBadgeLabel?: string;
   onChange: (lat: number, lng: number) => void;
   onRecenterGps?: () => void;
 }
 
 const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629]; // India center fallback
+const MAP_TILE_URL =
+  import.meta.env.VITE_MAP_TILE_URL || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -26,11 +30,13 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function createPinIcon(): L.DivIcon {
+function createPinIcon(isApproximate = false): L.DivIcon {
+  const color = isApproximate ? '#d97706' : '#0f766e';
+  const halo = isApproximate ? '0 0 0 6px rgba(217,119,6,0.28), ' : '';
   return L.divIcon({
     className: 'kaamsetu-pin',
     html: `<div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
-      <div style="width:26px;height:26px;border-radius:9999px;background:#0f766e;border:3px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.4);"></div>
+      <div style="width:26px;height:26px;border-radius:9999px;background:${color};border:3px solid #ffffff;box-shadow:${halo}0 3px 10px rgba(15,23,42,0.4);"></div>
     </div>`,
     iconSize: [30, 30],
     iconAnchor: [15, 15],
@@ -54,6 +60,8 @@ export function LocationPickerMap({
   userGpsCoords,
   allowedRadiusKm = 30,
   recenterLabel = 'Center on GPS',
+  isApproximate = false,
+  approximateBadgeLabel = 'Approximate - please confirm on the map',
   onChange,
   onRecenterGps,
 }: LocationPickerMapProps) {
@@ -84,7 +92,7 @@ export function LocationPickerMap({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer(MAP_TILE_URL, {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
@@ -153,7 +161,7 @@ export function LocationPickerMap({
     if (!markerRef.current) {
       const marker = L.marker(pos, {
         draggable: true,
-        icon: createPinIcon(),
+        icon: createPinIcon(isApproximate),
       })
         .addTo(map)
         .bindPopup(popupHtml);
@@ -168,6 +176,7 @@ export function LocationPickerMap({
       markerRef.current = marker;
     } else {
       markerRef.current.setLatLng(pos);
+      markerRef.current.setIcon(createPinIcon(isApproximate));
       markerRef.current.setPopupContent(popupHtml);
     }
 
@@ -177,7 +186,7 @@ export function LocationPickerMap({
       const targetZoom = Math.max(map.getZoom(), 15);
       map.setView(pos, targetZoom, { animate: true });
     }
-  }, [lat, lng, locationLabel, pincode]);
+  }, [lat, lng, locationLabel, pincode, isApproximate]);
 
   // Sync blue live GPS dot & accuracy circle when available
   useEffect(() => {
@@ -228,8 +237,22 @@ export function LocationPickerMap({
   }, [userGpsCoords, allowedRadiusKm, lat, lng]);
 
   return (
-    <div className="relative w-full h-64 sm:h-72 rounded-xl overflow-hidden border border-slate-300 z-0 bg-slate-100">
+    <div
+      className={`relative w-full h-64 sm:h-72 rounded-xl overflow-hidden border z-0 bg-slate-100 ${
+        isApproximate && lat !== null && lng !== null
+          ? 'border-amber-400 ring-2 ring-amber-200'
+          : 'border-slate-300'
+      }`}
+    >
       <div ref={containerRef} className="w-full h-full" />
+      {isApproximate && lat !== null && lng !== null && (
+        <div className="pointer-events-none absolute top-3 left-3 right-36 z-[400]">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50/95 border border-amber-300 text-amber-950 text-[11px] font-bold shadow-sm">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="truncate">{approximateBadgeLabel}</span>
+          </div>
+        </div>
+      )}
       {onRecenterGps && (
         <button
           type="button"

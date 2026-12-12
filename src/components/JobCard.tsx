@@ -5,6 +5,7 @@ import {
   Bookmark,
   Calendar,
   CheckCircle2,
+  Flag,
   Languages,
   Loader2,
   MapPin,
@@ -12,6 +13,7 @@ import {
   Navigation,
   Phone,
   ShieldCheck,
+  Star,
   Users,
   Volume2,
 } from 'lucide-react';
@@ -19,6 +21,7 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import { TranslationDict } from '../i18n';
 import { aiTranslateJob } from '../services/aiClient';
 import {
+  EmployerRatingSummary,
   JobApplication,
   JobContactInfo,
   JobPosting,
@@ -29,11 +32,12 @@ import { formatDateRangeLabel, formatWage } from '../utils/dates';
 import { formatDistanceKm } from '../utils/geo';
 import { speakTextAloud, stopSpeechPlayback } from '../utils/speechPlayer';
 
-export type GatedJobAction = 'apply' | 'chat' | 'call' | 'save';
+export type GatedJobAction = 'apply' | 'chat' | 'call' | 'save' | 'report';
 
 interface JobCardProps {
   job: JobPosting;
   distanceKm?: number | null;
+  employerRating?: EmployerRatingSummary | null;
   currentUid: string | null;
   language: LanguageCode;
   autoTranslate: boolean;
@@ -48,6 +52,7 @@ interface JobCardProps {
   onRequireAuth?: (reason: string, action: GatedJobAction, job: JobPosting) => void;
   onCloseRecruitment?: (job: JobPosting) => void;
   onArchive?: (job: JobPosting) => void;
+  onReport?: (job: JobPosting) => void;
 }
 
 function computeSourceHash(job: JobPosting): string {
@@ -62,6 +67,7 @@ function computeSourceHash(job: JobPosting): string {
 export function JobCard({
   job,
   distanceKm,
+  employerRating,
   currentUid,
   language,
   autoTranslate,
@@ -76,6 +82,7 @@ export function JobCard({
   onRequireAuth,
   onCloseRecruitment,
   onArchive,
+  onReport,
 }: JobCardProps) {
   const isOwner = !!currentUid && job.employerId === currentUid;
   const isSampleJob = job.id.startsWith('sample_');
@@ -319,9 +326,18 @@ export function JobCard({
           )}
         </div>
 
-        <p className="mt-1 text-sm font-medium text-slate-700">
-          {job.shopName} · <span className="text-slate-500 font-normal">{job.employerName}</span>
-        </p>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-slate-700">
+            {job.shopName} · <span className="text-slate-500 font-normal">{job.employerName}</span>
+          </p>
+          {employerRating && employerRating.count > 0 && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 font-mono-num shrink-0">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500 shrink-0" />
+              <span>{employerRating.average.toFixed(1)}</span>
+              <span className="text-slate-500 font-normal">({employerRating.count})</span>
+            </span>
+          )}
+        </div>
 
         <p className="mt-3 text-sm text-slate-600 leading-relaxed line-clamp-3">
           {displayedDesc}
@@ -383,6 +399,23 @@ export function JobCard({
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>{t.askSafetyHelp}</span>
           </button>
+
+          {!isOwner && !isSampleJob && onReport && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!currentUid) {
+                  onRequireAuth?.(t.signInReasonReport, 'report', job);
+                } else {
+                  onReport(job);
+                }
+              }}
+              className="inline-flex items-center gap-1 font-medium text-red-700 hover:text-red-800 py-1"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span>{t.reportBtn}</span>
+            </button>
+          )}
 
           {onViewDetails && (
             <button

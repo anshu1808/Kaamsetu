@@ -14,16 +14,36 @@ import {
 } from './src/types';
 import { calculateMarketWageBenchmark } from './src/data/marketWages';
 import { KNOWN_INDIA_PLACES } from './src/data/indiaLocations';
+import {
+  findNearestOfflinePincode,
+  lookupOfflinePincode,
+  searchOfflinePincodeDirectory,
+} from './server/indiaPincodeDirectory';
 import { addDaysToYyyyMmDd } from './src/utils/dates';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = 'gemini-4-hydrogen';
-const FALLBACK_TEXT_MODEL = 'gemini-3.5-flash-lite';
-const TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
-const TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+const FALLBACK_TEXT_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
+const TRANSCRIBE_MODEL = process.env.GEMINI_TRANSCRIBE_MODEL || 'gemini-3.5-transcribe';
+const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
+
+const GEOCODING_PROVIDER = (process.env.GEOCODING_PROVIDER || 'auto').trim().toLowerCase();
+const NOMINATIM_URL = (process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org').replace(
+  /\/+$/,
+  ''
+);
+const PHOTON_URL = (process.env.PHOTON_URL || 'https://photon.komoot.io').replace(/\/+$/, '');
+const POSTAL_API_URL = (process.env.POSTAL_API_URL || 'https://api.postalpincode.in').replace(
+  /\/+$/,
+  ''
+);
+const NOMINATIM_MIN_INTERVAL_MS = Math.max(
+  1000,
+  Number(process.env.NOMINATIM_MIN_INTERVAL_MS) || 1050
+);
 
 const VALID_CATEGORIES: JobCategory[] = [
   'shop_helper',
@@ -307,9 +327,56 @@ interface GeoPointResult {
   lat: number;
   lng: number;
   label: string;
+  isApproximate?: boolean;
+  source?: 'directory' | 'osm' | 'indiapost' | 'gemini';
 }
 
 const geocodeCache = new Map<string, GeoPointResult | null>();
+const reverseGeocodeCache = new Map<string, ReverseGeoStructured>();
+
+let nominatimQueue: Promise<void> = Promise.resolve();
+let lastNominatimCallAt = 0;
+
+function allowOnlineNominatim(): boolean {
+  return GEOCODING_PROVIDER !== 'offline_only' && GEOCODING_PROVIDER !== 'photon';
+}
+
+function allowOnlinePhoton(): boolean {
+  return GEOCODING_PROVIDER !== 'offline_only' && GEOCODING_PROVIDER !== 'nominatim';
+}
+
+function allowOnlinePostalApi(): boolean {
+  return GEOCODING_PROVIDER !== 'offline_only';
+}
+
+async function fetchNominatimRateLimited(
+  url: string,
+  timeoutMs = 3800
+): Promise<globalThis.Response> {
+  const run = async () => {
+    const waitMs = Math.max(0, lastNominatimCallAt + NOMINATIM_MIN_INTERVAL_MS - Date.now());
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    lastNominatimCallAt = Date.now();
+    return fetchWithTimeout(
+      url,
+      {
+        headers: {
+          'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
+          'Accept-Language': 'en',
+        },
+      },
+      timeoutMs
+    );
+  };
+  const pending = nominatimQueue.then(run, run);
+  nominatimQueue = pending.then(
+    () => undefined,
+    () => undefined
+  );
+  return pending;
+}
 
 const INDIAN_AREA_FALLBACKS: Array<{
   keywords: string[];
@@ -343,12 +410,12 @@ function lookupFallbackIndiaLocation(rawQuery: string): GeoPointResult | null {
   const lower = rawQuery.toLowerCase();
   for (const entry of INDIAN_AREA_FALLBACKS) {
     if (entry.keywords.every((k) => lower.includes(k))) {
-      return { lat: entry.lat, lng: entry.lng, label: entry.label };
+      return { lat: entry.lat, lng: entry.lng, label: entry.label, isApproximate: true, source: 'directory' };
     }
   }
   for (const entry of INDIAN_AREA_FALLBACKS) {
     if (entry.keywords.some((k) => lower.includes(k))) {
-      return { lat: entry.lat, lng: entry.lng, label: entry.label };
+      return { lat: entry.lat, lng: entry.lng, label: entry.label, isApproximate: true, source: 'directory' };
     }
   }
   return null;
@@ -362,7 +429,22 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
     return geocodeCache.get(cacheKey) || null;
   }
 
+  // 1. Check bundled All-India Post PIN directory first
+  const offlineMatches = searchOfflinePincodeDirectory(q, '', '', 1);
+  if (offlineMatches[0] && isWithinIndiaBounds(offlineMatches[0].lat, offlineMatches[0].lng)) {
+    const res: GeoPointResult = {
+      lat: offlineMatches[0].lat,
+      lng: offlineMatches[0].lng,
+      label: offlineMatches[0].fullLabel,
+      source: 'indiapost',
+      isApproximate: false,
+    };
+    geocodeCache.set(cacheKey, res);
+    return res;
+  }
+
   const runSearch = async (countryBias: boolean): Promise<GeoPointResult | null> => {
+    if (!allowOnlineNominatim()) return null;
     const params = new URLSearchParams({
       format: 'jsonv2',
       limit: '1',
@@ -370,12 +452,10 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
     });
     if (countryBias) params.set('countrycodes', 'in');
 
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
-      headers: {
-        'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
-        'Accept-Language': 'en',
-      },
-    });
+    const res = await fetchNominatimRateLimited(
+      `${NOMINATIM_URL}/search?${params.toString()}`,
+      3800
+    );
     if (!res.ok) return null;
     const arr = (await res.json()) as Array<{
       lat?: string;
@@ -394,7 +474,13 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
       .filter(Boolean)
       .join(', ')
       .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
-    return { lat, lng, label: shortLabel || q.slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX) };
+    return {
+      lat,
+      lng,
+      label: shortLabel || q.slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX),
+      source: 'osm',
+      isApproximate: false,
+    };
   };
 
   try {
@@ -404,6 +490,9 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
     }
     if (!found) {
       found = lookupFallbackIndiaLocation(q);
+    }
+    if (geocodeCache.size > 400) {
+      geocodeCache.clear();
     }
     geocodeCache.set(cacheKey, found);
     return found;
@@ -422,6 +511,27 @@ interface ReverseGeoStructured {
 
 async function reverseGeocodePoint(lat: number, lng: number): Promise<ReverseGeoStructured> {
   const coordFallback = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  const cacheKey = `${lat.toFixed(4)}_${lng.toFixed(4)}`;
+  const cached = reverseGeocodeCache.get(cacheKey);
+  if (cached) return cached;
+
+  const offlineNearest = findNearestOfflinePincode(lat, lng, 25);
+
+  if (!allowOnlineNominatim()) {
+    if (offlineNearest) {
+      const result: ReverseGeoStructured = {
+        label: offlineNearest.label,
+        city: offlineNearest.city,
+        area: offlineNearest.area,
+        state: offlineNearest.state,
+        pincode: offlineNearest.pincode,
+      };
+      reverseGeocodeCache.set(cacheKey, result);
+      return result;
+    }
+    return { label: coordFallback, city: '', area: '', state: '', pincode: '' };
+  }
+
   try {
     const params = new URLSearchParams({
       format: 'jsonv2',
@@ -430,17 +540,20 @@ async function reverseGeocodePoint(lat: number, lng: number): Promise<ReverseGeo
       zoom: '16',
       addressdetails: '1',
     });
-    const res = await fetchWithTimeout(
-      `https://nominatim.openstreetmap.org/reverse?${params.toString()}`,
-      {
-        headers: {
-          'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
-          'Accept-Language': 'en',
-        },
-      },
+    const res = await fetchNominatimRateLimited(
+      `${NOMINATIM_URL}/reverse?${params.toString()}`,
       4000
     );
     if (!res.ok) {
+      if (offlineNearest) {
+        return {
+          label: offlineNearest.label,
+          city: offlineNearest.city,
+          area: offlineNearest.area,
+          state: offlineNearest.state,
+          pincode: offlineNearest.pincode,
+        };
+      }
       return { label: coordFallback, city: '', area: '', state: '', pincode: '' };
     }
     const data = (await res.json()) as {
@@ -455,6 +568,7 @@ async function reverseGeocodePoint(lat: number, lng: number): Promise<ReverseGeo
         addr.road ||
         addr.village ||
         addr.town ||
+        offlineNearest?.area ||
         '',
       BLUEPRINT_LIMITS.AREA_MAX
     );
@@ -464,18 +578,30 @@ async function reverseGeocodePoint(lat: number, lng: number): Promise<ReverseGeo
         addr.state_district ||
         addr.county ||
         addr.village ||
+        offlineNearest?.city ||
         '',
       BLUEPRINT_LIMITS.CITY_MAX
     );
-    const state = clampString(addr.state || '', 50);
+    const state = clampString(addr.state || offlineNearest?.state || '', 50);
     let pincode = clampString((addr.postcode || '').replace(/\D/g, ''), BLUEPRINT_LIMITS.PINCODE_MAX);
+
     if (!BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode)) {
       pincode = '';
-      const lookupTerm = area || city;
-      if (lookupTerm.length >= 3) {
+      // Enrich missing PIN from bundled offline directory first before hitting online API
+      const lookupTerm = [area, city].filter(Boolean).join(', ');
+      if (lookupTerm.length >= 2) {
+        const offlinePinHit = searchOfflinePincodeDirectory(lookupTerm, city, '', 1)[0];
+        if (offlinePinHit && BLUEPRINT_LIMITS.PINCODE_PATTERN.test(offlinePinHit.pincode)) {
+          pincode = offlinePinHit.pincode;
+        }
+      }
+      if (!pincode && offlineNearest?.distanceKm !== undefined && offlineNearest.distanceKm <= 8) {
+        pincode = offlineNearest.pincode;
+      }
+      if (!pincode && allowOnlinePostalApi() && (area || city).length >= 3) {
         try {
           const poRes = await fetchWithTimeout(
-            `https://api.postalpincode.in/postoffice/${encodeURIComponent(lookupTerm)}`,
+            `${POSTAL_API_URL}/postoffice/${encodeURIComponent(area || city)}`,
             { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
             2500
           );
@@ -512,16 +638,30 @@ async function reverseGeocodePoint(lat: number, lng: number): Promise<ReverseGeo
               .map((s) => s.trim())
               .join(', ')
               .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX)
-          : coordFallback;
+          : offlineNearest?.label || coordFallback;
 
-    return {
+    const result: ReverseGeoStructured = {
       label,
       city,
       area: area || city,
       state,
       pincode,
     };
+    if (reverseGeocodeCache.size > 400) {
+      reverseGeocodeCache.clear();
+    }
+    reverseGeocodeCache.set(cacheKey, result);
+    return result;
   } catch {
+    if (offlineNearest) {
+      return {
+        label: offlineNearest.label,
+        city: offlineNearest.city,
+        area: offlineNearest.area,
+        state: offlineNearest.state,
+        pincode: offlineNearest.pincode,
+      };
+    }
     return { label: coordFallback, city: '', area: '', state: '', pincode: '' };
   }
 }
@@ -537,7 +677,8 @@ interface PlaceSuggestionItem {
   pincode: string;
   lat: number;
   lng: number;
-  source: 'directory' | 'osm' | 'indiapost';
+  source: 'directory' | 'osm' | 'indiapost' | 'gemini';
+  isApproximate?: boolean;
 }
 
 const placesAutocompleteCache = new Map<string, PlaceSuggestionItem[]>();
@@ -674,14 +815,45 @@ async function lookupIndianPincode(pincode: string): Promise<PlaceSuggestionItem
     })
   );
 
-  let pinLat = dirMatches[0]?.lat ?? 0;
-  let pinLng = dirMatches[0]?.lng ?? 0;
-  let osmCity = dirMatches[0]?.city ?? '';
-  let osmState = dirMatches[0]?.state ?? '';
+  // Use bundled India Post All India Pincode Directory FIRST
+  const offlineMatches: PlaceSuggestionItem[] = lookupOfflinePincode(pincode, 12).map((item) => ({
+    ...item,
+    isApproximate: false,
+  }));
 
-  // Query Nominatim & India Post in parallel for pan-India coverage
+  const localResults: PlaceSuggestionItem[] = [...dirMatches];
+  for (const off of offlineMatches) {
+    const already = localResults.some(
+      (r) =>
+        normalizePlaceText(r.area) === normalizePlaceText(off.area) ||
+        normalizePlaceText(r.primaryName) === normalizePlaceText(off.primaryName)
+    );
+    if (!already && isWithinIndiaBounds(off.lat, off.lng)) {
+      localResults.push(off);
+    }
+  }
+
+  if (localResults.length > 0 && isWithinIndiaBounds(localResults[0].lat, localResults[0].lng)) {
+    if (pincodeLookupCache.size > 400) {
+      pincodeLookupCache.clear();
+    }
+    pincodeLookupCache.set(pincode, localResults);
+    return localResults;
+  }
+
+  // Fallback to online providers (rate-limited Nominatim & India Post API) only when offline directory lacks valid entry
+  if (!allowOnlineNominatim() && !allowOnlinePostalApi()) {
+    return localResults;
+  }
+
+  let pinLat = localResults[0]?.lat ?? 0;
+  let pinLng = localResults[0]?.lng ?? 0;
+  let osmCity = localResults[0]?.city ?? '';
+  let osmState = localResults[0]?.state ?? '';
+
   const [osmArr, postJson] = await Promise.all([
     (async () => {
+      if (!allowOnlineNominatim()) return [];
       try {
         const params = new URLSearchParams({
           postalcode: pincode,
@@ -690,14 +862,8 @@ async function lookupIndianPincode(pincode: string): Promise<PlaceSuggestionItem
           limit: '3',
           addressdetails: '1',
         });
-        const res = await fetchWithTimeout(
-          `https://nominatim.openstreetmap.org/search?${params.toString()}`,
-          {
-            headers: {
-              'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
-              'Accept-Language': 'en',
-            },
-          },
+        const res = await fetchNominatimRateLimited(
+          `${NOMINATIM_URL}/search?${params.toString()}`,
           3500
         );
         if (!res.ok) return [];
@@ -712,9 +878,10 @@ async function lookupIndianPincode(pincode: string): Promise<PlaceSuggestionItem
       }
     })(),
     (async () => {
+      if (!allowOnlinePostalApi()) return [];
       try {
         const postRes = await fetchWithTimeout(
-          `https://api.postalpincode.in/pincode/${pincode}`,
+          `${POSTAL_API_URL}/pincode/${pincode}`,
           { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
           3800
         );
@@ -768,7 +935,7 @@ async function lookupIndianPincode(pincode: string): Promise<PlaceSuggestionItem
     }
   }
 
-  const results: PlaceSuggestionItem[] = [...dirMatches];
+  const results: PlaceSuggestionItem[] = [...localResults];
   if (pinLat && pinLng) {
     offices.slice(0, 10).forEach((po, idx) => {
       const poName = clampString(po.Name, 60);
@@ -823,7 +990,7 @@ async function lookupIndianPincode(pincode: string): Promise<PlaceSuggestionItem
     });
   }
 
-  if (pincodeLookupCache.size > 300) {
+  if (pincodeLookupCache.size > 400) {
     pincodeLookupCache.clear();
   }
   if (results.length > 0) {
@@ -838,6 +1005,7 @@ async function queryPhotonIndia(
   biasLat = 23.2,
   biasLon = 79.9
 ): Promise<PlaceSuggestionItem[]> {
+  if (!allowOnlinePhoton()) return [];
   try {
     const params = new URLSearchParams({
       q: queryStr,
@@ -847,7 +1015,7 @@ async function queryPhotonIndia(
       lon: String(biasLon),
     });
     const res = await fetchWithTimeout(
-      `https://photon.komoot.io/api/?${params.toString()}`,
+      `${PHOTON_URL}/api/?${params.toString()}`,
       { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
       3500
     );
@@ -965,17 +1133,24 @@ If it is a joined or phonetic spelling (like "goriyaribag" -> "Goriyari Bagh, Ra
     const pincode = clampString((parsed.pincode || pincodeHint).replace(/\D/g, ''), BLUEPRINT_LIMITS.PINCODE_MAX);
     if (!area || !city) return null;
 
-    // Verify/refine coordinates via Photon / Nominatim on canonical spelling first
-    const verifiedPhoton = await queryPhotonIndia(`${area}, ${city}, ${state}`, 1);
-    const verifiedOsm = !verifiedPhoton[0]
-      ? await geocodeAddress(`${area}, ${city}, ${state}, India`)
-      : !isWithinIndiaBounds(verifiedPhoton[0].lat, verifiedPhoton[0].lng)
-        ? null
-        : verifiedPhoton[0];
+    // Try refining coordinates against deterministic providers, but STILL mark as approximate/Gemini
+    const offlineRefined =
+      searchOfflinePincodeDirectory(`${area}, ${city}`, city, pincode, 1)[0] ||
+      (BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode) ? lookupOfflinePincode(pincode, 1)[0] : undefined);
+    const verifiedPhoton = !offlineRefined
+      ? await queryPhotonIndia(`${area}, ${city}, ${state}`, 1)
+      : [];
+    const verifiedOsm =
+      !offlineRefined && !verifiedPhoton[0]
+        ? await geocodeAddress(`${area}, ${city}, ${state}, India`)
+        : null;
 
     let lat = Number(parsed.lat);
     let lng = Number(parsed.lng);
-    if (verifiedPhoton[0]) {
+    if (offlineRefined && isWithinIndiaBounds(offlineRefined.lat, offlineRefined.lng)) {
+      lat = offlineRefined.lat;
+      lng = offlineRefined.lng;
+    } else if (verifiedPhoton[0]) {
       lat = verifiedPhoton[0].lat;
       lng = verifiedPhoton[0].lng;
     } else if (verifiedOsm && isWithinIndiaBounds(verifiedOsm.lat, verifiedOsm.lng)) {
@@ -1001,7 +1176,8 @@ If it is a joined or phonetic spelling (like "goriyaribag" -> "Goriyari Bagh, Ra
       pincode,
       lat,
       lng,
-      source: 'osm',
+      source: 'gemini',
+      isApproximate: true,
     };
   } catch {
     return null;
@@ -1022,14 +1198,14 @@ async function autocompleteIndiaPlaces(
   const cached = placesAutocompleteCache.get(cacheKey);
   if (cached) return cached;
 
-  // 1. Check if query contains a 6-digit PIN code (or explicit pincodeHint when looking up sub-area)
+  // 1. Check if query contains a 6-digit PIN code (uses offline India PIN directory first)
   const pinMatch = q.match(/\b([1-9][0-9]{5})\b/);
   let pinResults: PlaceSuggestionItem[] = [];
   if (pinMatch) {
     pinResults = await lookupIndianPincode(pinMatch[1]);
   }
 
-  // 2. Score curated Indian directory + phonetic alias matching (handles joined/phonetic words like goriyaribag / miloni club)
+  // 2. Score curated Indian landmarks + phonetic alias matching (handles joined/phonetic words like goriyaribag / miloni club)
   const normQuery = normalizePlaceText(q);
   const squashQuery = squashPhoneticKey(q);
   const queryTokens = normQuery
@@ -1081,213 +1257,16 @@ async function autocompleteIndiaPlaces(
   }
   scoredDir.sort((a, b) => b.score - a.score);
 
-  const cityBiasMatch = cityHint
-    ? KNOWN_INDIA_PLACES.find((p) => normalizePlaceText(p.city).includes(normalizePlaceText(cityHint)))
-    : undefined;
-  const searchWithHint = [
-    q,
-    cityHint && !normQuery.includes(normalizePlaceText(cityHint)) ? cityHint : '',
-    pincodeHint && !q.includes(pincodeHint) ? pincodeHint : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
+  // 3. Query bundled offline All-India Post PIN directory FIRST for localities, post offices, and districts
+  const offlineDirItems: PlaceSuggestionItem[] = pinMatch
+    ? []
+    : searchOfflinePincodeDirectory(q, cityHint, pincodeHint, cappedLimit).map((item) => ({
+        ...item,
+        isApproximate: false,
+      }));
 
-  // 3. Query Nominatim + Photon (fuzzy OSM POI/colony/club search) + India Post in parallel
-  const firstLocalityTerm = q.split(',')[0].trim();
-  const [osmItems, photonItems, postOfficeItems] = await Promise.all([
-    (async (): Promise<PlaceSuggestionItem[]> => {
-      const items: PlaceSuggestionItem[] = [];
-      try {
-        const params = new URLSearchParams({
-          format: 'jsonv2',
-          limit: String(cappedLimit),
-          countrycodes: 'in',
-          addressdetails: '1',
-          q: searchWithHint,
-        });
-        const res = await fetchWithTimeout(
-          `https://nominatim.openstreetmap.org/search?${params.toString()}`,
-          {
-            headers: {
-              'User-Agent': 'KaamSetu/1.0 (local-work-bridge)',
-              'Accept-Language': 'en',
-            },
-          },
-          3500
-        );
-        if (res.ok) {
-          const arr = (await res.json()) as Array<{
-            place_id?: number;
-            lat?: string;
-            lon?: string;
-            display_name?: string;
-            name?: string;
-            address?: Record<string, string>;
-          }>;
-          for (const entry of arr) {
-            const lat = Number(entry.lat);
-            const lng = Number(entry.lon);
-            if (!isWithinIndiaBounds(lat, lng)) continue;
-            const addr = entry.address || {};
-            const city =
-              addr.city || addr.town || addr.village || addr.state_district || addr.county || '';
-            const area =
-              entry.name || addr.road || addr.neighbourhood || addr.suburb || city || q;
-            const state = addr.state || '';
-            const postcode = (addr.postcode || '').replace(/\D/g, '').slice(0, 6);
-            const primaryName = clampString(
-              [area, addr.suburb && addr.suburb !== area ? addr.suburb : '']
-                .filter(Boolean)
-                .join(', '),
-              80,
-              q
-            );
-            const secondaryLabel = [city, state, postcode].filter(Boolean).join(', ');
-            const fullLabel = clampString(
-              entry.display_name || `${primaryName}, ${secondaryLabel}`,
-              BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
-            );
-            items.push({
-              id: `osm_${entry.place_id || `${lat.toFixed(4)}_${lng.toFixed(4)}`}`,
-              primaryName,
-              secondaryLabel,
-              fullLabel,
-              city: clampString(city || area, BLUEPRINT_LIMITS.CITY_MAX),
-              area: clampString(area, BLUEPRINT_LIMITS.AREA_MAX),
-              state,
-              pincode: clampString(postcode, BLUEPRINT_LIMITS.PINCODE_MAX),
-              lat,
-              lng,
-              source: 'osm',
-            });
-          }
-        }
-      } catch {
-        // non-fatal
-      }
-      return items;
-    })(),
-    queryPhotonIndia(
-      searchWithHint,
-      Math.min(8, cappedLimit),
-      cityBiasMatch?.lat ?? 23.2,
-      cityBiasMatch?.lng ?? 79.9
-    ),
-    (async (): Promise<Array<{ name: string; city: string; state: string; pincode: string }>> => {
-      if (pinMatch || firstLocalityTerm.length < 3) return [];
-      try {
-        const res = await fetchWithTimeout(
-          `https://api.postalpincode.in/postoffice/${encodeURIComponent(firstLocalityTerm)}`,
-          { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
-          3200
-        );
-        if (!res.ok) return [];
-        const json = (await res.json()) as Array<{
-          Status?: string;
-          PostOffice?: Array<{
-            Name?: string;
-            District?: string;
-            State?: string;
-            Pincode?: string;
-          }>;
-        }>;
-        const list = json?.[0]?.Status === 'Success' ? json[0].PostOffice || [] : [];
-        return list
-          .filter((po) => po.Name && po.District && po.Pincode)
-          .slice(0, 8)
-          .map((po) => ({
-            name: clampString(po.Name, BLUEPRINT_LIMITS.AREA_MAX),
-            city: clampString(po.District, BLUEPRINT_LIMITS.CITY_MAX),
-            state: clampString(po.State, 50),
-            pincode: clampString(po.Pincode, BLUEPRINT_LIMITS.PINCODE_MAX),
-          }));
-      } catch {
-        return [];
-      }
-    })(),
-  ]);
-
-  const combinedOsm = [...osmItems, ...photonItems];
-
-  // Enrich OSM/Photon items missing a pincode using matching India Post offices or pincodeHint
-  for (const osm of combinedOsm) {
-    if (!osm.pincode && pincodeHint && (!cityHint || normalizePlaceText(osm.city).includes(normalizePlaceText(cityHint)))) {
-      osm.pincode = pincodeHint;
-    }
-    if (!osm.pincode && postOfficeItems.length > 0) {
-      const match = postOfficeItems.find(
-        (po) =>
-          normalizePlaceText(po.city) === normalizePlaceText(osm.city) ||
-          normalizePlaceText(osm.fullLabel).includes(normalizePlaceText(po.city))
-      );
-      if (match) {
-        osm.pincode = match.pincode;
-        if (!osm.secondaryLabel.includes(match.pincode)) {
-          osm.secondaryLabel = [osm.secondaryLabel, `PIN ${match.pincode}`].filter(Boolean).join(' · ');
-        }
-      }
-    }
-  }
-
-  // Convert India Post locality results
-  const filteredPostOffices =
-    queryTokens.length >= 2
-      ? postOfficeItems.filter((po) => {
-          const hay = normalizePlaceText(`${po.name} ${po.city} ${po.state} ${po.pincode}`);
-          const hits = queryTokens.filter((t) => hay.includes(t)).length;
-          return hits >= Math.min(2, queryTokens.length);
-        })
-      : postOfficeItems;
-
-  const extraPostItems: PlaceSuggestionItem[] = [];
-  for (const po of filteredPostOffices.slice(0, 4)) {
-    const alreadyExists =
-      scoredDir.some(
-        (d) =>
-          normalizePlaceText(d.item.city) === normalizePlaceText(po.city) &&
-          normalizePlaceText(d.item.area).includes(normalizePlaceText(po.name))
-      ) ||
-      combinedOsm.some(
-        (o) =>
-          normalizePlaceText(o.city) === normalizePlaceText(po.city) &&
-          normalizePlaceText(o.area).includes(normalizePlaceText(po.name))
-      );
-    if (alreadyExists) continue;
-
-    const sameCityCoord =
-      combinedOsm.find((o) => normalizePlaceText(o.city) === normalizePlaceText(po.city)) ||
-      scoredDir.find((d) => normalizePlaceText(d.item.city) === normalizePlaceText(po.city))?.item;
-    let poLat = sameCityCoord?.lat ?? 0;
-    let poLng = sameCityCoord?.lng ?? 0;
-    if (!poLat || !poLng) {
-      const geo = await geocodeAddress(`${po.name}, ${po.city}, ${po.state}, India`);
-      if (geo && isWithinIndiaBounds(geo.lat, geo.lng)) {
-        poLat = geo.lat;
-        poLng = geo.lng;
-      }
-    }
-    if (poLat && poLng) {
-      extraPostItems.push({
-        id: `po_${po.pincode}_${normalizePlaceText(po.name).replace(/\s+/g, '_')}`,
-        primaryName: `${po.name}, ${po.city}`,
-        secondaryLabel: `${po.state} · PIN ${po.pincode}`,
-        fullLabel: `${po.name}, ${po.city}, ${po.state} ${po.pincode}`.slice(
-          0,
-          BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
-        ),
-        city: po.city,
-        area: po.name,
-        state: po.state,
-        pincode: po.pincode,
-        lat: poLat,
-        lng: poLng,
-        source: 'indiapost',
-      });
-    }
-  }
-
-  // Merge pinResults -> scoredDir -> combinedOsm -> extraPostItems (deduplicated)
-  const merged: PlaceSuggestionItem[] = [];
+  // If offline PIN/directory already provides solid matches and it's a PIN search or offline-only mode, skip external calls
+  const mergedLocalFirst: PlaceSuggestionItem[] = [];
   const seenKeys = new Set<string>();
   const pushUnique = (item: PlaceSuggestionItem) => {
     const key = `${normalizePlaceText(item.primaryName)}|${normalizePlaceText(item.city)}`;
@@ -1295,32 +1274,183 @@ async function autocompleteIndiaPlaces(
     if (seenKeys.has(key) || seenKeys.has(coordKey)) return;
     seenKeys.add(key);
     seenKeys.add(coordKey);
-    merged.push(item);
+    mergedLocalFirst.push(item);
   };
 
   pinResults.forEach(pushUnique);
   scoredDir.forEach((s) => pushUnique(s.item));
-  const filteredOsm =
-    queryTokens.length >= 2
-      ? combinedOsm.filter((item) => {
-          const raw = `${item.primaryName} ${item.secondaryLabel} ${item.fullLabel}`;
-          return scoreTokensAgainstHaystack(queryTokens, normalizePlaceText(raw), squashPhoneticKey(raw)) > 0;
-        })
-      : combinedOsm;
+  offlineDirItems.forEach(pushUnique);
 
-  (filteredOsm.length > 0 ? filteredOsm : combinedOsm).forEach(pushUnique);
-  extraPostItems.forEach(pushUnique);
+  const shouldQueryOnline =
+    GEOCODING_PROVIDER !== 'offline_only' &&
+    !pinMatch &&
+    mergedLocalFirst.length < Math.min(4, cappedLimit);
 
-  // 4. Universal Gemini Indian Landmark / Colony Fallback when deterministic APIs find 0 matches
-  if (merged.length === 0 && q.length >= 3) {
+  if (shouldQueryOnline) {
+    const cityBiasMatch = cityHint
+      ? KNOWN_INDIA_PLACES.find((p) => normalizePlaceText(p.city).includes(normalizePlaceText(cityHint)))
+      : undefined;
+    const searchWithHint = [
+      q,
+      cityHint && !normQuery.includes(normalizePlaceText(cityHint)) ? cityHint : '',
+      pincodeHint && !q.includes(pincodeHint) ? pincodeHint : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+
+    const firstLocalityTerm = q.split(',')[0].trim();
+    const [osmItems, photonItems, postOfficeItems] = await Promise.all([
+      (async (): Promise<PlaceSuggestionItem[]> => {
+        if (!allowOnlineNominatim()) return [];
+        const items: PlaceSuggestionItem[] = [];
+        try {
+          const params = new URLSearchParams({
+            format: 'jsonv2',
+            limit: String(cappedLimit),
+            countrycodes: 'in',
+            addressdetails: '1',
+            q: searchWithHint,
+          });
+          const res = await fetchNominatimRateLimited(
+            `${NOMINATIM_URL}/search?${params.toString()}`,
+            3500
+          );
+          if (res.ok) {
+            const arr = (await res.json()) as Array<{
+              place_id?: number;
+              lat?: string;
+              lon?: string;
+              display_name?: string;
+              name?: string;
+              address?: Record<string, string>;
+            }>;
+            for (const entry of arr) {
+              const lat = Number(entry.lat);
+              const lng = Number(entry.lon);
+              if (!isWithinIndiaBounds(lat, lng)) continue;
+              const addr = entry.address || {};
+              const city =
+                addr.city || addr.town || addr.village || addr.state_district || addr.county || '';
+              const area =
+                entry.name || addr.road || addr.neighbourhood || addr.suburb || city || q;
+              const state = addr.state || '';
+              const postcode = (addr.postcode || '').replace(/\D/g, '').slice(0, 6);
+              const primaryName = clampString(
+                [area, addr.suburb && addr.suburb !== area ? addr.suburb : '']
+                  .filter(Boolean)
+                  .join(', '),
+                80,
+                q
+              );
+              const secondaryLabel = [city, state, postcode].filter(Boolean).join(', ');
+              const fullLabel = clampString(
+                entry.display_name || `${primaryName}, ${secondaryLabel}`,
+                BLUEPRINT_LIMITS.LOCATION_LABEL_MAX
+              );
+              items.push({
+                id: `osm_${entry.place_id || `${lat.toFixed(4)}_${lng.toFixed(4)}`}`,
+                primaryName,
+                secondaryLabel,
+                fullLabel,
+                city: clampString(city || area, BLUEPRINT_LIMITS.CITY_MAX),
+                area: clampString(area, BLUEPRINT_LIMITS.AREA_MAX),
+                state,
+                pincode: clampString(postcode, BLUEPRINT_LIMITS.PINCODE_MAX),
+                lat,
+                lng,
+                source: 'osm',
+              });
+            }
+          }
+        } catch {
+          // non-fatal
+        }
+        return items;
+      })(),
+      queryPhotonIndia(
+        searchWithHint,
+        Math.min(8, cappedLimit),
+        cityBiasMatch?.lat ?? 23.2,
+        cityBiasMatch?.lng ?? 79.9
+      ),
+      (async (): Promise<Array<{ name: string; city: string; state: string; pincode: string }>> => {
+        if (!allowOnlinePostalApi() || pinMatch || firstLocalityTerm.length < 3 || offlineDirItems.length > 0) {
+          return [];
+        }
+        try {
+          const res = await fetchWithTimeout(
+            `${POSTAL_API_URL}/postoffice/${encodeURIComponent(firstLocalityTerm)}`,
+            { headers: { 'User-Agent': 'KaamSetu/1.0 (local-work-bridge)' } },
+            3200
+          );
+          if (!res.ok) return [];
+          const json = (await res.json()) as Array<{
+            Status?: string;
+            PostOffice?: Array<{
+              Name?: string;
+              District?: string;
+              State?: string;
+              Pincode?: string;
+            }>;
+          }>;
+          const list = json?.[0]?.Status === 'Success' ? json[0].PostOffice || [] : [];
+          return list
+            .filter((po) => po.Name && po.District && po.Pincode)
+            .slice(0, 8)
+            .map((po) => ({
+              name: clampString(po.Name, BLUEPRINT_LIMITS.AREA_MAX),
+              city: clampString(po.District, BLUEPRINT_LIMITS.CITY_MAX),
+              state: clampString(po.State, 50),
+              pincode: clampString(po.Pincode, BLUEPRINT_LIMITS.PINCODE_MAX),
+            }));
+        } catch {
+          return [];
+        }
+      })(),
+    ]);
+
+    const combinedOsm = [...osmItems, ...photonItems];
+
+    for (const osm of combinedOsm) {
+      if (!osm.pincode && pincodeHint && (!cityHint || normalizePlaceText(osm.city).includes(normalizePlaceText(cityHint)))) {
+        osm.pincode = pincodeHint;
+      }
+      if (!osm.pincode && postOfficeItems.length > 0) {
+        const match = postOfficeItems.find(
+          (po) =>
+            normalizePlaceText(po.city) === normalizePlaceText(osm.city) ||
+            normalizePlaceText(osm.fullLabel).includes(normalizePlaceText(po.city))
+        );
+        if (match) {
+          osm.pincode = match.pincode;
+          if (!osm.secondaryLabel.includes(match.pincode)) {
+            osm.secondaryLabel = [osm.secondaryLabel, `PIN ${match.pincode}`].filter(Boolean).join(' · ');
+          }
+        }
+      }
+    }
+
+    const filteredOsm =
+      queryTokens.length >= 2
+        ? combinedOsm.filter((item) => {
+            const raw = `${item.primaryName} ${item.secondaryLabel} ${item.fullLabel}`;
+            return scoreTokensAgainstHaystack(queryTokens, normalizePlaceText(raw), squashPhoneticKey(raw)) > 0;
+          })
+        : combinedOsm;
+
+    (filteredOsm.length > 0 ? filteredOsm : combinedOsm).forEach(pushUnique);
+  }
+
+  // 4. Universal Gemini Indian Landmark / Colony Fallback when deterministic offline + online APIs find 0 matches
+  if (mergedLocalFirst.length === 0 && q.length >= 3) {
     const aiPlace = await resolveIndianLandmarkWithGemini(q, cityHint, pincodeHint);
     if (aiPlace) {
       pushUnique(aiPlace);
     }
   }
 
-  const finalResults = merged.slice(0, cappedLimit);
-  if (placesAutocompleteCache.size > 300) {
+  const finalResults = mergedLocalFirst.slice(0, cappedLimit);
+  if (placesAutocompleteCache.size > 400) {
     placesAutocompleteCache.clear();
   }
   if (finalResults.length > 0) {
@@ -1662,16 +1792,19 @@ Extract ONLY fields mentioned or updated in the user's latest message (partial i
 
           const effectiveCity = String(patch.city || currentDraft.city || '').trim();
           const effectiveArea = String(patch.area || currentDraft.area || '').trim();
-          if ((patch.city || patch.area || patch.pincode) && (effectiveArea || effectiveCity)) {
+          if ((patch.city || patch.area || patch.pincode) && (effectiveArea || effectiveCity || patch.pincode)) {
             const suggestions = await autocompleteIndiaPlaces(
               [effectiveArea, effectiveCity, patch.pincode || ''].filter(Boolean).join(', '),
               effectiveCity,
-              1
+              1,
+              typeof patch.pincode === 'string' ? patch.pincode : ''
             );
             if (suggestions[0]) {
               patch.lat = suggestions[0].lat;
               patch.lng = suggestions[0].lng;
               patch.locationLabel = suggestions[0].fullLabel;
+              patch.locationApproximate = true;
+              patch.locationSource = suggestions[0].source;
               if (!patch.pincode && suggestions[0].pincode) {
                 patch.pincode = suggestions[0].pincode;
               }
@@ -1687,6 +1820,8 @@ Extract ONLY fields mentioned or updated in the user's latest message (partial i
                 patch.lat = geo.lat;
                 patch.lng = geo.lng;
                 patch.locationLabel = geo.label;
+                patch.locationApproximate = true;
+                patch.locationSource = geo.source || 'gemini';
               }
             }
           }
@@ -1948,14 +2083,21 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
 
       const effectiveCity = String(result.city || currentDraft.city || defaultCity || '').trim();
       const effectiveArea = String(result.area || currentDraft.area || '').trim();
-      if ((result.city || result.area || result.pincode) && (effectiveArea || effectiveCity)) {
+      if ((result.city || result.area || result.pincode) && (effectiveArea || effectiveCity || result.pincode)) {
         const suggestions = await autocompleteIndiaPlaces(
           [effectiveArea, effectiveCity, result.pincode || ''].filter(Boolean).join(', '),
           effectiveCity,
-          1
+          1,
+          typeof result.pincode === 'string' ? result.pincode : ''
         );
         let geo: GeoPointResult | null = suggestions[0]
-          ? { lat: suggestions[0].lat, lng: suggestions[0].lng, label: suggestions[0].fullLabel }
+          ? {
+              lat: suggestions[0].lat,
+              lng: suggestions[0].lng,
+              label: suggestions[0].fullLabel,
+              source: suggestions[0].source,
+              isApproximate: true,
+            }
           : effectiveArea && effectiveCity
             ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`)
             : null;
@@ -1966,6 +2108,8 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
           result.lat = geo.lat;
           result.lng = geo.lng;
           result.locationLabel = geo.label;
+          result.locationApproximate = true;
+          result.locationSource = geo.source || 'gemini';
           if (!result.pincode && suggestions[0]?.pincode) {
             result.pincode = suggestions[0].pincode;
           }
@@ -2028,6 +2172,8 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
         city: auto[0].city,
         area: auto[0].area,
         pincode: auto[0].pincode,
+        source: auto[0].source,
+        isApproximate: Boolean(auto[0].isApproximate || auto[0].source === 'gemini'),
       });
       return;
     }
@@ -2038,7 +2184,11 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
       });
       return;
     }
-    res.json(geo);
+    res.json({
+      ...geo,
+      isApproximate: Boolean(geo.isApproximate),
+      source: geo.source || 'osm',
+    });
   });
 
   app.post(

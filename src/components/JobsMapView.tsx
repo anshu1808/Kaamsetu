@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { TranslationDict } from '../i18n';
-import { JobApplication, JobPosting, LanguageCode } from '../types';
+import { EmployerRatingSummary, JobApplication, JobPosting, LanguageCode } from '../types';
 import { GatedJobAction, JobCard } from './JobCard';
 
 export interface JobWithDistance extends JobPosting {
@@ -18,6 +18,7 @@ interface JobsMapViewProps {
   autoTranslate: boolean;
   myApplications: JobApplication[];
   savedJobIds?: Set<string>;
+  employerRatings?: Record<string, EmployerRatingSummary>;
   t: TranslationDict;
   onApply: (job: JobPosting) => void;
   onChat: (job: JobPosting) => void;
@@ -27,6 +28,7 @@ interface JobsMapViewProps {
   onRequireAuth?: (reason: string, action: GatedJobAction, job: JobPosting) => void;
   onCloseRecruitment?: (job: JobPosting) => void;
   onArchive?: (job: JobPosting) => void;
+  onReport?: (job: JobPosting) => void;
 }
 
 function escapeHtml(raw: string): string {
@@ -66,6 +68,7 @@ export function JobsMapView({
   autoTranslate,
   myApplications,
   savedJobIds,
+  employerRatings = {},
   t,
   onApply,
   onChat,
@@ -75,6 +78,7 @@ export function JobsMapView({
   onRequireAuth,
   onCloseRecruitment,
   onArchive,
+  onReport,
 }: JobsMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -105,7 +109,9 @@ export function JobsMapView({
       zoom: workerCoords || mappableJobs.length > 0 ? 12 : 5,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileUrl =
+      import.meta.env.VITE_MAP_TILE_URL || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    L.tileLayer(tileUrl, {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
@@ -208,6 +214,7 @@ export function JobsMapView({
           <JobCard
             job={selectedJob}
             distanceKm={selectedJob.distanceKm}
+            employerRating={employerRatings[selectedJob.employerId]}
             currentUid={currentUid}
             language={language}
             autoTranslate={autoTranslate}
@@ -222,6 +229,7 @@ export function JobsMapView({
             onRequireAuth={onRequireAuth}
             onCloseRecruitment={onCloseRecruitment}
             onArchive={onArchive}
+            onReport={onReport}
           />
         </div>
       )}
