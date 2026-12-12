@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
@@ -1580,6 +1581,7 @@ function handleGeminiError(err: unknown, res: Response): void {
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.set('trust proxy', 1);
 
   // Larger JSON limit strictly for short voice audio uploads
@@ -2505,10 +2507,16 @@ Shift Hours: "${shiftHours}"`,
 
   // Vite Dev Middleware or Static Production Build
   if (process.env.NODE_ENV !== 'production') {
+    const enableHmr = process.env.ENABLE_HMR === 'true' && process.env.DISABLE_HMR !== 'true';
     const vitePromise = import('vite')
       .then(({ createServer: createViteServer }) =>
         createViteServer({
-          server: { middlewareMode: true },
+          server: {
+            middlewareMode: true,
+            hmr: enableHmr ? { server: httpServer } : false,
+            ws: { server: httpServer },
+            watch: enableHmr ? undefined : null,
+          },
           appType: 'spa',
         })
       )
@@ -2548,7 +2556,7 @@ Shift Hours: "${shiftHours}"`,
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`KaamSetu server listening on http://0.0.0.0:${PORT}`);
   });
 }
