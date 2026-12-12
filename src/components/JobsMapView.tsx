@@ -22,7 +22,6 @@ interface JobsMapViewProps {
   t: TranslationDict;
   onApply: (job: JobPosting) => void;
   onChat: (job: JobPosting) => void;
-  onAskSafety: (job: JobPosting) => void;
   onToggleSave?: (job: JobPosting) => void;
   onViewDetails?: (job: JobPosting) => void;
   onRequireAuth?: (reason: string, action: GatedJobAction, job: JobPosting) => void;
@@ -72,7 +71,6 @@ export function JobsMapView({
   t,
   onApply,
   onChat,
-  onAskSafety,
   onToggleSave,
   onViewDetails,
   onRequireAuth,
@@ -223,7 +221,6 @@ export function JobsMapView({
             t={t}
             onApply={onApply}
             onChat={onChat}
-            onAskSafety={onAskSafety}
             onToggleSave={onToggleSave}
             onViewDetails={onViewDetails}
             onRequireAuth={onRequireAuth}

@@ -12,7 +12,6 @@ import {
   MessageSquare,
   Navigation,
   Phone,
-  ShieldCheck,
   Star,
   Users,
   Volume2,
@@ -46,7 +45,6 @@ interface JobCardProps {
   t: TranslationDict;
   onApply: (job: JobPosting) => void;
   onChat: (job: JobPosting) => void;
-  onAskSafety: (job: JobPosting) => void;
   onToggleSave?: (job: JobPosting) => void;
   onViewDetails?: (job: JobPosting) => void;
   onRequireAuth?: (reason: string, action: GatedJobAction, job: JobPosting) => void;
@@ -76,7 +74,6 @@ export function JobCard({
   t,
   onApply,
   onChat,
-  onAskSafety,
   onToggleSave,
   onViewDetails,
   onRequireAuth,
@@ -391,15 +388,6 @@ export function JobCard({
             <span>{speaking ? t.listeningAudioBtn : t.listenJobBtn}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onAskSafety(job)}
-            className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 py-1"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>{t.askSafetyHelp}</span>
-          </button>
-
           {!isOwner && !isSampleJob && onReport && (
             <button
               type="button"
@@ -429,7 +417,9 @@ export function JobCard({
         </div>
 
         {translateError && (
-          <p className="mt-1 text-xs text-red-700">{translateError}</p>
+          <p className="mt-1 text-xs text-red-700">
+            {translateError} {t.aiManualFallbackNote}
+          </p>
         )}
 
         <div className="mt-4 pt-4 border-t border-slate-100 flex items-baseline justify-between gap-3">

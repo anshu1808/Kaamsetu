@@ -816,6 +816,36 @@
         "tags",
         "createdAt"
       ]
+    },
+    "AccountDeletionRequest": {
+      "title": "AccountDeletionRequest",
+      "description": "DPDP Act 2023 account deletion request submitted from Profile by the account owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["worker", "shopper"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["requested"]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "requestedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "status", "requestedAt"]
     }
   },
   "firestore": {
@@ -878,6 +908,10 @@
     "/ratings/{ratingId}": {
       "schema": { "$ref": "#/entities/WorkRating" },
       "description": "Verified 1-5 star post-job ratings between accepted job participants."
+    },
+    "/deletionRequests/{userId}": {
+      "schema": { "$ref": "#/entities/AccountDeletionRequest" },
+      "description": "Owner-only DPDP Act 2023 account deletion requests."
     }
   }
 }

@@ -151,13 +151,12 @@ export interface TranslationDict {
   aiProfileAssistTitle: string;
   aiProfileAssistPlaceholder: string;
   aiExtractProfileBtn: string;
-  helperBotTitle: string;
-  helperBotSubtitle: string;
-  helperBotPlaceholder: string;
-  helperQuickQ1: string;
-  helperQuickQ2: string;
-  helperQuickQ3: string;
-  askSafetyHelp: string;
+  staySafeTitle: string;
+  staySafeBullet1: string;
+  staySafeBullet2: string;
+  staySafeBullet3: string;
+  staySafeBullet4: string;
+  aiManualFallbackNote: string;
   // Step 1 Location features
   workLocationTitle: string;
   workLocationSub: string;
@@ -387,6 +386,15 @@ export interface TranslationDict {
   legalPrivacySections: { heading: string; body: string }[];
   legalTermsSections: { heading: string; body: string }[];
   grievanceNote: string;
+  requestDeletionBtn: string;
+  requestDeletionTitle: string;
+  requestDeletionConfirmSub: string;
+  deletionReasonLabel: string;
+  deletionReasonPlaceholder: string;
+  confirmDeletionBtn: string;
+  deletionRequestedBadge: string;
+  deletionRequestedDesc: string;
+  deletionSignOutBtn: string;
   markWorkCompletedBtn: string;
   rateShopkeeperBtn: string;
   rateWorkerBtn: string;
@@ -554,13 +562,12 @@ const en: TranslationDict = {
   aiProfileAssistTitle: 'Quick Fill Profile by Voice or Text',
   aiProfileAssistPlaceholder: 'e.g. I do shop loading and parcel delivery in Andheri West, Mumbai',
   aiExtractProfileBtn: 'Extract Skills & Area',
-  helperBotTitle: 'Help & Safety Guide',
-  helperBotSubtitle: 'Ask simple questions about applying or staying safe with unknown shops.',
-  helperBotPlaceholder: 'Ask a question (e.g. How do I apply? Is this job safe?)',
-  helperQuickQ1: 'How do I apply?',
-  helperQuickQ2: 'Is this job safe?',
-  helperQuickQ3: 'Safety tips for unknown shops',
-  askSafetyHelp: 'Safety Help',
+  staySafeTitle: 'Stay safe',
+  staySafeBullet1: 'Never pay to get work — no registration fees, deposits, or UPI advance.',
+  staySafeBullet2: 'Never share your UPI PIN, ATM PIN, or bank OTP with anyone.',
+  staySafeBullet3: 'Meet in a busy public place in daytime before starting work.',
+  staySafeBullet4: 'Agree exact wage and work hours in KaamSetu chat first.',
+  aiManualFallbackNote: 'You can fill or edit all fields manually below.',
   workLocationTitle: 'Work Location (Required)',
   workLocationSub: 'Set the exact shop or work spot so nearby workers can find you.',
   useMyLocationBtn: 'Use my current location',
@@ -833,7 +840,18 @@ const en: TranslationDict = {
       body: 'Both workers and shopkeepers must communicate respectfully and honor agreed timings or cancel transparently in the app. Post-work ratings reflect completed work.',
     },
   ],
-  grievanceNote: 'Data & safety support: privacy@kaamsetu.local · Update your details anytime in Profile.',
+  grievanceNote: 'Data & safety support: {email} · Update your details anytime in Profile.',
+  requestDeletionBtn: 'Request account deletion',
+  requestDeletionTitle: 'Request account deletion',
+  requestDeletionConfirmSub:
+    'We will record your deletion request under the DPDP Act 2023. You can review or contact support before signing out.',
+  deletionReasonLabel: 'Reason (optional)',
+  deletionReasonPlaceholder: 'e.g. No longer need an account',
+  confirmDeletionBtn: 'Confirm Deletion Request',
+  deletionRequestedBadge: 'Account deletion request recorded',
+  deletionRequestedDesc:
+    'Your account deletion request has been saved. For help, write to {email}.',
+  deletionSignOutBtn: 'Sign Out Now',
   markWorkCompletedBtn: 'Mark Work Done',
   rateShopkeeperBtn: 'Rate Shopkeeper',
   rateWorkerBtn: 'Rate Worker',
@@ -1042,13 +1060,12 @@ const hi: TranslationDict = {
   aiProfileAssistTitle: 'बोलकर या लिखकर अपनी जानकारी भरें',
   aiProfileAssistPlaceholder: 'जैसे: मैं अंधेरी मार्केट में पैकिंग और डिलीवरी का काम करता हूँ',
   aiExtractProfileBtn: 'कौशल और इलाका भरें',
-  helperBotTitle: 'मदद और सुरक्षा गाइड',
-  helperBotSubtitle: 'आवेदन करने या अनजान दुकान की सुरक्षा जांचने के बारे में आसान सवाल पूछें।',
-  helperBotPlaceholder: 'अपना सवाल पूछें (जैसे: आवेदन कैसे करें? क्या यह काम सुरक्षित है?)',
-  helperQuickQ1: 'आवेदन कैसे करें?',
-  helperQuickQ2: 'क्या यह काम सुरक्षित है?',
-  helperQuickQ3: 'अनजान दुकान के लिए सुरक्षा टिप्स',
-  askSafetyHelp: 'सुरक्षा मदद',
+  staySafeTitle: 'सुरक्षित रहें',
+  staySafeBullet1: 'काम पाने के लिए कभी पैसे, रजिस्ट्रेशन फीस या सिक्योरिटी न दें।',
+  staySafeBullet2: 'अपना UPI पिन, ATM पिन या बैंक OTP किसी को भी न बताएं।',
+  staySafeBullet3: 'शुरू करने से पहले दिन के समय भीड़-भाड़ वाली सार्वजनिक जगह पर मिलें।',
+  staySafeBullet4: 'पहले चैट में पक्की मजदूरी और काम के घंटे तय कर लें।',
+  aiManualFallbackNote: 'AI उपलब्ध न हो तो आप नीचे खुद सभी जानकारी भर या बदल सकते हैं।',
   workLocationTitle: 'काम की जगह (ज़रूरी)',
   workLocationSub: 'दुकान या काम की सही जगह चुनें ताकि पास के कामगार आपको ढूंढ सकें।',
   useMyLocationBtn: 'मेरी अभी की जगह चुनें',
@@ -1321,7 +1338,18 @@ const hi: TranslationDict = {
       body: 'दोनों पक्ष सम्मान से बात करें और तय समय का पालन करें या ऐप में स्पष्ट रद्द करें। काम पूरा होने के बाद सच्ची रेटिंग दें।',
     },
   ],
-  grievanceNote: 'डेटा सहायता: privacy@kaamsetu.local · प्रोफ़ाइल में कभी भी जानकारी बदलें।',
+  grievanceNote: 'डेटा सहायता: {email} · प्रोफ़ाइल में कभी भी जानकारी बदलें।',
+  requestDeletionBtn: 'खाता हटाने का अनुरोध करें',
+  requestDeletionTitle: 'खाता हटाने का अनुरोध करें',
+  requestDeletionConfirmSub:
+    'DPDP अधिनियम 2023 के तहत आपका खाता हटाने का अनुरोध दर्ज किया जाएगा।',
+  deletionReasonLabel: 'कारण (वैकल्पिक)',
+  deletionReasonPlaceholder: 'जैसे: अब काम की तलाश नहीं है',
+  confirmDeletionBtn: 'अनुरोध दर्ज करें',
+  deletionRequestedBadge: 'खाता हटाने का अनुरोध दर्ज हो गया',
+  deletionRequestedDesc:
+    'आपका खाता हटाने का अनुरोध सेव हो गया है। सहायता के लिए {email} पर लिखें।',
+  deletionSignOutBtn: 'अभी लॉग आउट करें',
   markWorkCompletedBtn: 'काम पूरा हुआ',
   rateShopkeeperBtn: 'दुकानदार को रेट करें',
   rateWorkerBtn: 'कामगार को रेट करें',
@@ -1429,13 +1457,12 @@ const mr: TranslationDict = {
   aiProfileAssistTitle: 'बोलून किंवा लिहून माहिती भरा',
   aiProfileAssistPlaceholder: 'उदा. मी दादर मार्केटमध्ये पॅकिंग आणि डिलिव्हरीचे काम करतो',
   aiExtractProfileBtn: 'कौशल्ये आणि भाग भरा',
-  helperBotTitle: 'मदत आणि सुरक्षा मार्गदर्शक',
-  helperBotSubtitle: 'अर्ज कसा करावा किंवा नवीन दुकानाची सुरक्षितता कशी तपासावी ते विचारा.',
-  helperBotPlaceholder: 'प्रश्न विचारा (उदा. अर्ज कसा करावा? हे काम सुरक्षित आहे का?)',
-  helperQuickQ1: 'अर्ज कसा करावा?',
-  helperQuickQ2: 'हे काम सुरक्षित आहे का?',
-  helperQuickQ3: 'अनोळखी दुकानासाठी सुरक्षा टिप्स',
-  askSafetyHelp: 'सुरक्षा मदत',
+  staySafeTitle: 'सुरक्षित राहा',
+  staySafeBullet1: 'काम मिळवण्यासाठी कधीही पैसे, नोंदणी शुल्क किंवा आगाऊ रक्कम देऊ नका.',
+  staySafeBullet2: 'तुमचा UPI पिन, ATM पिन किंवा बँक OTP कोणालाही सांगू नका.',
+  staySafeBullet3: 'काम सुरू करण्यापूर्वी दिवसा गर्दीच्या सार्वजनिक ठिकाणी भेटा.',
+  staySafeBullet4: 'पगार आणि कामाचे तास आधी चॅटमध्ये पक्के ठरवून घ्या.',
+  aiManualFallbackNote: 'AI प्रतिसाद न मिळाल्यास तुम्ही सर्व माहिती स्वतः भरू शकता.',
   workLocationTitle: 'कामाचे ठिकाण (आवश्यक)',
   workLocationSub: 'जवळच्या कामगारांना शोधण्यासाठी दुकानाचे किंवा कामाचे अचूक ठिकाण निवडा.',
   useMyLocationBtn: 'माझे सध्याचे ठिकाण वापरा',
@@ -1708,7 +1735,18 @@ const mr: TranslationDict = {
       body: 'दोन्ही बाजूंनी आदराने संवाद साधावा आणि ठरलेली वेळ पाळावी. काम पूर्ण झाल्यानंतर प्रामाणिक रेटिंग द्यावे.',
     },
   ],
-  grievanceNote: 'डेटा मदत: privacy@kaamsetu.local · प्रोफाइलमधून माहिती कधीही बदला.',
+  grievanceNote: 'डेटा मदत: {email} · प्रोफाइलमधून माहिती कधीही बदला.',
+  requestDeletionBtn: 'खाते हटवण्याची विनंती करा',
+  requestDeletionTitle: 'खाते हटवण्याची विनंती करा',
+  requestDeletionConfirmSub:
+    'DPDP कायदा 2023 अंतर्गत तुमची खाते हटवण्याची विनंती नोंदवली जाईल.',
+  deletionReasonLabel: 'कारण (ऐच्छिक)',
+  deletionReasonPlaceholder: 'उदा. आता खाते आवश्यक नाही',
+  confirmDeletionBtn: 'विनंती नोंदवा',
+  deletionRequestedBadge: 'खाते हटवण्याची विनंती नोंदवली आहे',
+  deletionRequestedDesc:
+    'तुमची खाते हटवण्याची विनंती जतन झाली आहे. मदतीसाठी {email} वर लिहा.',
+  deletionSignOutBtn: 'आता साइन आउट करा',
   markWorkCompletedBtn: 'काम पूर्ण झाले',
   rateShopkeeperBtn: 'दुकानदाराला रेट करा',
   rateWorkerBtn: 'कामगाराला रेट करा',
@@ -1816,13 +1854,12 @@ const bn: TranslationDict = {
   aiProfileAssistTitle: 'বলে বা লিখে প্রোফাইল ভরুন',
   aiProfileAssistPlaceholder: 'যেমন: আমি গড়িয়াহাট এলাকায় প্যাকিং ও ডেলিভারির কাজ করি',
   aiExtractProfileBtn: 'দক্ষতা ও এলাকা ভরুন',
-  helperBotTitle: 'সহায়তা ও নিরাপত্তা গাইড',
-  helperBotSubtitle: 'কীভাবে আবেদন করবেন বা অচেনা দোকানে নিরাপদ থাকবেন তা জিজ্ঞাসা করুন।',
-  helperBotPlaceholder: 'প্রশ্ন লিখুন (যেমন: কীভাবে আবেদন করব? কাজটি কি নিরাপদ?)',
-  helperQuickQ1: 'কীভাবে আবেদন করব?',
-  helperQuickQ2: 'এই কাজটি কি নিরাপদ?',
-  helperQuickQ3: 'অচেনা দোকানের জন্য নিরাপত্তা টিপস',
-  askSafetyHelp: 'নিরাপত্তা সহায়তা',
+  staySafeTitle: 'নিরাপদ থাকুন',
+  staySafeBullet1: 'কাজ পাওয়ার জন্য কখনো টাকা, রেজিস্ট্রেশন ফি বা অগ্রিম দেবেন না।',
+  staySafeBullet2: 'আপনার UPI পিন, ATM পিন বা ব্যাংকের OTP কখনো শেয়ার করবেন না।',
+  staySafeBullet3: 'কাজ শুরুর আগে দিনের বেলায় জনবহুল পাবলিক জায়গায় দেখা করুন।',
+  staySafeBullet4: 'কাজের আগে চ্যাটে সঠিক মজুরি ও সময় ঠিক করে নিন।',
+  aiManualFallbackNote: 'AI উত্তর না দিলে আপনি নিচে নিজেই সব ঘর পূরণ করতে পারবেন।',
   workLocationTitle: 'কাজের স্থান (আবশ্যিক)',
   workLocationSub: 'কাছের কর্মীরা যাতে সহজে খুঁজে পান, তার জন্য দোকান বা কাজের সঠিক স্থান দিন।',
   useMyLocationBtn: 'আমার বর্তমান অবস্থান ব্যবহার করুন',
@@ -2095,7 +2132,18 @@ const bn: TranslationDict = {
       body: 'উভয় পক্ষকে সম্মানজনক আচরণ করতে হবে এবং নির্ধারিত সময় মানতে হবে। কাজ শেষে সৎ রেটিং দিন।',
     },
   ],
-  grievanceNote: 'ডেটা সহায়তা: privacy@kaamsetu.local · প্রোফাইল থেকে যেকোনো সময় তথ্য বদলান।',
+  grievanceNote: 'ডেটা সহায়তা: {email} · প্রোফাইল থেকে যেকোনো সময় তথ্য বদলান।',
+  requestDeletionBtn: 'অ্যাকাউন্ট মুছে ফেলার অনুরোধ করুন',
+  requestDeletionTitle: 'অ্যাকাউন্ট মুছে ফেলার অনুরোধ করুন',
+  requestDeletionConfirmSub:
+    'DPDP আইন ২০২৩ অনুযায়ী আপনার অ্যাকাউন্ট মুছে ফেলার অনুরোধ নথিভুক্ত করা হবে।',
+  deletionReasonLabel: 'কারণ (ঐচ্ছিক)',
+  deletionReasonPlaceholder: 'যেমন: আর অ্যাকাউন্টের প্রয়োজন নেই',
+  confirmDeletionBtn: 'অনুরোধ জমা দিন',
+  deletionRequestedBadge: 'অ্যাকাউন্ট মুছে ফেলার অনুরোধ নথিভুক্ত হয়েছে',
+  deletionRequestedDesc:
+    'আপনার অ্যাকাউন্ট মুছে ফেলার অনুরোধ সংরক্ষণ করা হয়েছে। সহায়তার জন্য {email} ঠিকানায় লিখুন।',
+  deletionSignOutBtn: 'এখনই সাইন আউট করুন',
   markWorkCompletedBtn: 'কাজ সম্পন্ন হয়েছে',
   rateShopkeeperBtn: 'দোকানদারকে রেট দিন',
   rateWorkerBtn: 'কর্মীকে রেট দিন',
@@ -2203,13 +2251,12 @@ const ta: TranslationDict = {
   aiProfileAssistTitle: 'பேசி அல்லது எழுதி சுயவிவரத்தை நிரப்பவும்',
   aiProfileAssistPlaceholder: 'எ.கா: நான் தி.நகர் பகுதியில் பேக்கிங் மற்றும் டெலிவரி வேலை செய்கிறேன்',
   aiExtractProfileBtn: 'திறன் & பகுதியை நிரப்பு',
-  helperBotTitle: 'உதவி மற்றும் பாதுகாப்பு வழிகாட்டி',
-  helperBotSubtitle: 'விண்ணப்பிப்பது அல்லது புதிய கடைகளின் பாதுகாப்பு பற்றி எளிய கேள்விகள் கேட்கவும்.',
-  helperBotPlaceholder: 'கேள்வி கேளுங்கள் (எ.கா: எப்படி விண்ணப்பிப்பது? இது பாதுகாப்பானதா?)',
-  helperQuickQ1: 'எப்படி விண்ணப்பிப்பது?',
-  helperQuickQ2: 'இந்த வேலை பாதுகாப்பானதா?',
-  helperQuickQ3: 'தெரியாத கடைகளுக்கான பாதுகாப்பு குறிப்புகள்',
-  askSafetyHelp: 'பாதுகாப்பு உதவி',
+  staySafeTitle: 'பாதுகாப்பாக இருங்கள்',
+  staySafeBullet1: 'வேலை பெற ஒருபோதும் பணம், பதிவுக் கட்டணம் அல்லது முன்பணம் தராதீர்கள்.',
+  staySafeBullet2: 'உங்கள் UPI PIN, ATM PIN அல்லது வங்கி OTP ஐ யாருடனும் பகிராதீர்கள்.',
+  staySafeBullet3: 'வேலை தொடங்கும் முன் பகல் நேரத்தில் மக்கள் நடமாடும் பொது இடத்தில் சந்திக்கவும்.',
+  staySafeBullet4: 'வேலைக்கு முன் சரியான கூலி மற்றும் நேரத்தை அரட்டையில் உறுதி செய்யுங்கள்.',
+  aiManualFallbackNote: 'AI உதவியாளர் கிடைக்காதபோது நீங்கள் கைமுறையாகத் தகவலை நிரப்பலாம்.',
   workLocationTitle: 'வேலை இடம் (கட்டாயம்)',
   workLocationSub: 'அருகிலுள்ள தொழிலாளர்கள் உங்களைக் கண்டறிய கடை அல்லது வேலை இடத்தை அமைக்கவும்.',
   useMyLocationBtn: 'என் தற்போதைய இடத்தைப் பயன்படுத்து',
@@ -2482,7 +2529,18 @@ const ta: TranslationDict = {
       body: 'இரு தரப்பினரும் மரியாதையுடன் நடந்து, ஒப்புக்கொண்ட நேரத்தைப் பின்பற்ற வேண்டும். வேலை முடிந்ததும் நேர்மையான மதிப்பீடு வழங்கவும்.',
     },
   ],
-  grievanceNote: 'தரவு உதவி: privacy@kaamsetu.local · சுயவிவரத்தில் தகவலை எப்போதும் மாற்றலாம்.',
+  grievanceNote: 'தரவு உதவி: {email} · சுயவிவரத்தில் தகவலை எப்போதும் மாற்றலாம்.',
+  requestDeletionBtn: 'கணக்கை நீக்கக் கோரிக்கை இடுங்கள்',
+  requestDeletionTitle: 'கணக்கை நீக்கக் கோரிக்கை இடுங்கள்',
+  requestDeletionConfirmSub:
+    'DPDP சட்டம் 2023 இன்படி உங்கள் கணக்கு நீக்கக் கோரிக்கை பதிவு செய்யப்படும்.',
+  deletionReasonLabel: 'காரணம் (விருப்பம்)',
+  deletionReasonPlaceholder: 'எ.கா: இனி இந்தக் கணக்கு தேவையில்லை',
+  confirmDeletionBtn: 'கோரிக்கையை உறுதிசெய்',
+  deletionRequestedBadge: 'கணக்கு நீக்கக் கோரிக்கை பதிவு செய்யப்பட்டது',
+  deletionRequestedDesc:
+    'உங்கள் கணக்கு நீக்கக் கோரிக்கை சேமிக்கப்பட்டது. உதவிக்கு {email} முகவரிக்கு எழுதுங்கள்.',
+  deletionSignOutBtn: 'இப்போதே வெளியேறுங்கள்',
   markWorkCompletedBtn: 'வேலை முடிந்தது',
   rateShopkeeperBtn: 'கடைக்காரரை மதிப்பிடு',
   rateWorkerBtn: 'தொழிலாளரை மதிப்பிடு',

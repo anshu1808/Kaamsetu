@@ -25,6 +25,7 @@ import {
   Sparkles,
   Wand2,
 } from 'lucide-react';
+import { StaySafeCard } from './StaySafeCard';
 import { INDIA_CITY_DIRECTORY } from '../data/indiaLocations';
 import {
   DAYS_DURATION_PRESETS,
@@ -1970,8 +1971,9 @@ export function PostJobForm({
         )}
 
         {aiError && (
-          <div className="p-2.5 rounded-lg bg-red-950/70 border border-red-700 text-xs text-red-100">
-            {aiError}
+          <div className="p-2.5 rounded-lg bg-red-950/70 border border-red-700 text-xs text-red-100 space-y-1">
+            <p className="font-medium">{aiError}</p>
+            <p className="text-red-200">{t.aiManualFallbackNote}</p>
           </div>
         )}
       </div>
@@ -2407,7 +2409,11 @@ export function PostJobForm({
               </div>
             )}
 
-            {wageHintError && <p className="text-xs text-red-700">{wageHintError}</p>}
+            {wageHintError && (
+              <p className="text-xs text-red-700">
+                {wageHintError} {t.aiManualFallbackNote}
+              </p>
+            )}
           </div>
 
           {/* Strict Live-GPS Work Location Card: Range Slider + Verified Live City + Within-Range Search & Map */}
@@ -2808,6 +2814,8 @@ export function PostJobForm({
               </label>
             )}
           </div>
+
+          <StaySafeCard t={t} compact />
 
           {errorMsg && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">

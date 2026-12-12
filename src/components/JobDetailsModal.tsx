@@ -11,7 +11,6 @@ import {
   MessageSquare,
   Navigation,
   Phone,
-  ShieldCheck,
   Star,
   Undo2,
   Users,
@@ -34,6 +33,7 @@ import { formatDistanceKm } from '../utils/geo';
 import { speakTextAloud, stopSpeechPlayback } from '../utils/speechPlayer';
 import { GatedJobAction } from './JobCard';
 import { NeverPayBanner } from './NeverPayBanner';
+import { StaySafeCard } from './StaySafeCard';
 
 interface JobDetailsModalProps {
   job: JobPosting | null;
@@ -49,7 +49,6 @@ interface JobDetailsModalProps {
   onClose: () => void;
   onApply: (job: JobPosting) => void;
   onChat: (job: JobPosting) => void;
-  onAskSafety: (job: JobPosting) => void;
   onToggleSave: (job: JobPosting) => void;
   onRequireAuth: (reason: string, action: GatedJobAction, job: JobPosting) => void;
   onCloseRecruitment?: (job: JobPosting) => void;
@@ -72,7 +71,6 @@ export function JobDetailsModal({
   onClose,
   onApply,
   onChat,
-  onAskSafety,
   onToggleSave,
   onRequireAuth,
   onCloseRecruitment,
@@ -272,6 +270,7 @@ export function JobDetailsModal({
         </div>
 
         <NeverPayBanner t={t} compact onOpenSafetyRules={onOpenSafetyRules} />
+        <StaySafeCard t={t} compact />
 
         {job.status === 'cancelled' && (
           <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-0.5">
@@ -469,18 +468,6 @@ export function JobDetailsModal({
           >
             <Volume2 className="w-4 h-4" />
             <span>{speaking ? t.listeningAudioBtn : t.listenJobBtn}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onAskSafety(job);
-            }}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>{t.askSafetyHelp}</span>
           </button>
 
           {!isOwner && !isSampleJob && onReport && (

@@ -341,8 +341,9 @@ export function VoiceFormAssistantModal({
           )}
 
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
-              {errorMsg}
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 space-y-1">
+              <p className="font-semibold">{errorMsg}</p>
+              <p className="text-red-700">{t.aiManualFallbackNote}</p>
             </div>
           )}
         </div>

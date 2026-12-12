@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { FileText, ShieldCheck, X } from 'lucide-react';
+import { SUPPORT_EMAIL } from '../config';
 import { TranslationDict } from '../i18n';
 
 export type LegalTab = 'privacy' | 'terms';
@@ -104,7 +105,7 @@ export function LegalDocsModal({
         </div>
 
         <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900">
-          {t.grievanceNote}
+          {t.grievanceNote.replace('{email}', SUPPORT_EMAIL)}
         </div>
 
         <div className="flex justify-end pt-1">

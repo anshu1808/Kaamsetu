@@ -110,21 +110,71 @@ function getTtsClient(): GoogleGenAI {
   return cachedTtsAi;
 }
 
+const SERVER_AI_ATTEMPT_TIMEOUT_MS = 14_000;
+
+function withServerAiTimeout<T>(promise: Promise<T>, timeoutMs = SERVER_AI_ATTEMPT_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const timeoutErr = new Error('AI request timed out after 14 seconds.') as Error & {
+        status?: number;
+      };
+      timeoutErr.status = 504;
+      reject(timeoutErr);
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 function isRetryableModelError(err: unknown): boolean {
   const status = (err as { status?: number })?.status;
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+
+  // Never retry billing depletion or invalid API credentials on a second model call
   if (
     status === 402 ||
-    status === 400 ||
     status === 401 ||
-    status === 403 ||
-    status === 404 ||
     msg.includes('prepayment credits') ||
     msg.includes('credits are depleted') ||
-    msg.includes('"code":402')
+    msg.includes('"code":402') ||
+    msg.includes('api_key_invalid') ||
+    msg.includes('api key not valid')
   ) {
     return false;
   }
+
+  // Retry once on fallback model when primary model returns 404, 403, or 400 model/config errors
+  if (status === 404 || msg.includes('not_found') || msg.includes('model not found')) {
+    return true;
+  }
+  if (status === 403 || msg.includes('permission_denied')) {
+    return true;
+  }
+  if (
+    status === 400 &&
+    (msg.includes('model') ||
+      msg.includes('thinking') ||
+      msg.includes('config') ||
+      msg.includes('support') ||
+      msg.includes('invalid') ||
+      msg.includes('argument') ||
+      msg.includes('schema') ||
+      msg.includes('mime') ||
+      msg.includes('feature') ||
+      msg.includes('location') ||
+      msg.includes('unavailable'))
+  ) {
+    return true;
+  }
+
   return (
     status === 503 ||
     status === 429 ||
@@ -144,22 +194,26 @@ async function generateWithFallback(
   }
 ) {
   try {
-    return await ai.models.generateContent({
-      model: primaryModel,
-      contents: params.contents as never,
-      config: params.config as never,
-    });
+    return await withServerAiTimeout(
+      ai.models.generateContent({
+        model: primaryModel,
+        contents: params.contents as never,
+        config: params.config as never,
+      })
+    );
   } catch (err) {
     if (primaryModel !== FALLBACK_TEXT_MODEL && isRetryableModelError(err)) {
       const fallbackConfig = params.config ? { ...params.config } : undefined;
       if (fallbackConfig && 'thinkingConfig' in fallbackConfig) {
         delete fallbackConfig.thinkingConfig;
       }
-      return await ai.models.generateContent({
-        model: FALLBACK_TEXT_MODEL,
-        contents: params.contents as never,
-        config: fallbackConfig as never,
-      });
+      return await withServerAiTimeout(
+        ai.models.generateContent({
+          model: FALLBACK_TEXT_MODEL,
+          contents: params.contents as never,
+          config: fallbackConfig as never,
+        })
+      );
     }
     throw err;
   }
@@ -1464,13 +1518,19 @@ function handleGeminiError(err: unknown, res: Response): void {
   const msg = err instanceof Error ? err.message : String(err);
   const lower = msg.toLowerCase();
   console.error('Gemini API error:', msg);
+  if (status === 504 || lower.includes('timed out')) {
+    res.status(504).json({
+      error: 'AI helper timed out. You can continue filling or editing the fields manually.',
+    });
+    return;
+  }
   if (
     !process.env.GEMINI_API_KEY ||
     (lower.includes('gemini_api_key') && lower.includes('not configured'))
   ) {
     res.status(503).json({
       error:
-        'Gemini API key is not set on the server. Please configure GEMINI_API_KEY in Settings > Secrets.',
+        'AI helper is unavailable right now. Please enter or edit details manually.',
     });
     return;
   }
@@ -1482,7 +1542,7 @@ function handleGeminiError(err: unknown, res: Response): void {
   ) {
     res.status(402).json({
       error:
-        'AI prepayment credits on the server API key are depleted. Please update billing or select another GEMINI_API_KEY in Settings > Secrets.',
+        'AI credits are depleted right now. You can continue filling the form manually.',
     });
     return;
   }
@@ -1495,21 +1555,21 @@ function handleGeminiError(err: unknown, res: Response): void {
   ) {
     res.status(status === 403 ? 403 : 400).json({
       error:
-        'Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in Settings > Secrets.',
+        'AI helper is currently unavailable. Please enter or edit the details manually.',
     });
     return;
   }
   if (status === 404 || lower.includes('not_found')) {
     res.status(404).json({
       error:
-        'Requested Gemini model is currently unsupported or unavailable. Please check server model configuration.',
+        'AI model is currently unavailable. Please fill or edit the fields manually.',
     });
     return;
   }
   if (status === 429 || lower.includes('429') || lower.includes('resource_exhausted')) {
     res.status(429).json({
       error:
-        'AI quota or rate limit reached right now. Please wait a moment or check your billing quota in Settings > Secrets.',
+        'AI helper is busy right now. Please wait a moment or fill the fields manually.',
     });
     return;
   }
@@ -1597,30 +1657,32 @@ async function startServer() {
       }
 
       const ttsAi = getTtsClient();
-      const response = await ttsAi.models.generateContent({
-        model: TTS_MODEL,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text,
-                speechMetadata: {
-                  style: `Clear, friendly Indian local assistant speaking in ${LANG_NAMES[lang]}`,
+      const response = await withServerAiTimeout(
+        ttsAi.models.generateContent({
+          model: TTS_MODEL,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text,
+                  speechMetadata: {
+                    style: `Clear, friendly Indian local assistant speaking in ${LANG_NAMES[lang]}`,
+                  },
                 },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Kore' },
               },
-            ],
-          },
-        ],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Kore' },
             },
           },
-        },
-      });
+        })
+      );
 
       const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
       if (!base64Audio) {
@@ -2435,94 +2497,6 @@ Shift Hours: "${shiftHours}"`,
     }
   );
 
-  // 5. Multilingual Helper Chatbot
-  app.post(
-    '/api/ai/helper-chat',
-    requireAuthAndRateLimit,
-    async (req: AuthedRequest, res: Response) => {
-      try {
-        const message = clampString(req.body?.message, 500);
-        const language: LanguageCode = VALID_LANGS.includes(req.body?.language)
-          ? req.body.language
-          : 'en';
-        const role = req.body?.role === 'shopper' ? 'shopper' : 'worker';
-        const jobContext = req.body?.jobContext as
-          | {
-              title?: string;
-              shopName?: string;
-              area?: string;
-              wageAmount?: number;
-              wageType?: string;
-              showPhone?: boolean;
-            }
-          | undefined;
-
-        if (!message) {
-          res.status(400).json({ error: 'Please type or speak a question.' });
-          return;
-        }
-
-        const contextNote = jobContext?.title
-          ? `The user is currently viewing this job: "${clampString(
-              jobContext.title,
-              100
-            )}" at shop "${clampString(jobContext.shopName, 100)}" in "${clampString(
-              jobContext.area,
-              80
-            )}", pay ₹${Number(jobContext.wageAmount) || 0} (${clampString(
-              jobContext.wageType,
-              20
-            )}), phone shown: ${Boolean(jobContext.showPhone)}.`
-          : '';
-
-        const ai = getAiClient();
-        const response = await generateWithFallback(ai, MODEL_NAME, {
-          contents: `User role: ${role}. ${contextNote}
-User question: "${message}"
-Answer in ${LANG_NAMES[language]}.`,
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            systemInstruction: `You are the KaamSetu local work safety and help guide for Indian daily-wage workers and small shopkeepers.
-Use very simple, warm, respectful words in the user's language.
-How KaamSetu works: Workers browse jobs with clear pay/date/timing, tap "Apply for Work", or tap "Call" / "Chat". Shoppers can post work for today, tomorrow, day after, or a specific festival date.
-IMPORTANT SAFETY RULES:
-- Never pay any advance fee, registration fee, or deposit to get daily work.
-- Never share UPI PIN, ATM PIN, or bank OTP.
-- For unknown shops: meet in a public market area during daytime, confirm the exact wage and hours in KaamSetu chat first, tell a family member the shop name and address before going, and verify the shop exists when arriving.`,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                reply: { type: Type.STRING, description: 'Clear 2-4 sentence answer in simple words' },
-                safetyTips: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                  description: '2-3 short practical safety bullets when relevant, or empty array',
-                },
-              },
-              required: ['reply', 'safetyTips'],
-            },
-          },
-        });
-
-        const parsed = JSON.parse((response.text ?? '{}').trim()) as Record<string, unknown>;
-        const tips = Array.isArray(parsed.safetyTips)
-          ? parsed.safetyTips.map((t) => clampString(t, 160)).filter(Boolean).slice(0, 4)
-          : [];
-
-        res.json({
-          reply: clampString(
-            parsed.reply,
-            1000,
-            'Please check job details carefully, agree on wages in chat, and never pay any advance fee.'
-          ),
-          safetyTips: tips,
-        });
-      } catch (err) {
-        handleGeminiError(err, res);
-      }
-    }
-  );
 
   // Return 404 JSON for unmatched API endpoints before SPA fallback
   app.use('/api', (_req: Request, res: Response) => {

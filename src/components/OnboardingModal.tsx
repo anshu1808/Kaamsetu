@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Shield, Sparkles, Wand2, X } from 'lucide-react';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { CheckCircle2, Shield, Sparkles, Trash2, Wand2, X } from 'lucide-react';
+import { SUPPORT_EMAIL } from '../config';
 import { INDIA_CITY_DIRECTORY } from '../data/indiaLocations';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { LANGUAGES, TranslationDict } from '../i18n';
@@ -9,6 +10,7 @@ import {
   AssistantProfilePatch,
 } from '../services/aiClient';
 import {
+  AccountDeletionRequest,
   BLUEPRINT_LIMITS,
   DPDP_POLICY_VERSION,
   JobCategory,
@@ -39,6 +41,7 @@ interface OnboardingModalProps {
   onCancelRegistration: () => void;
   onSaved: (lang: LanguageCode, savedRole: UserRole) => void;
   onOpenLegal?: (tab: 'privacy' | 'terms') => void;
+  onSignOut?: () => void;
 }
 
 const CATEGORIES: JobCategory[] = [
@@ -70,6 +73,7 @@ export function OnboardingModal({
   onCancelRegistration,
   onSaved,
   onOpenLegal,
+  onSignOut,
 }: OnboardingModalProps) {
   const [displayName, setDisplayName] = useState(
     existingProfile?.displayName || defaultDisplayName || ''
@@ -100,6 +104,12 @@ export function OnboardingModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [deletionRecord, setDeletionRecord] = useState<AccountDeletionRequest | null>(null);
+  const [loadingDeletionStatus, setLoadingDeletionStatus] = useState(false);
+  const [confirmDeletionOpen, setConfirmDeletionOpen] = useState(false);
+  const [deletionReason, setDeletionReason] = useState('');
+  const [submittingDeletion, setSubmittingDeletion] = useState(false);
+  const [deletionError, setDeletionError] = useState<string | null>(null);
   const preAssistantProfileRef = useRef<{
     displayName: string;
     role: UserRole;
@@ -125,9 +135,34 @@ export function OnboardingModal({
           (typeof sessionStorage !== 'undefined' &&
             sessionStorage.getItem('kaamsetu_dpdp_consented') === '1')
       );
+      setConfirmDeletionOpen(false);
+      setDeletionReason('');
+      setDeletionError(null);
+
+      if (existingProfile && uid) {
+        let cancelled = false;
+        setLoadingDeletionStatus(true);
+        getDoc(doc(db, 'deletionRequests', uid))
+          .then((snap) => {
+            if (cancelled) return;
+            setDeletionRecord(snap.exists() ? (snap.data() as AccountDeletionRequest) : null);
+          })
+          .catch(() => {
+            if (!cancelled) setDeletionRecord(null);
+          })
+          .finally(() => {
+            if (!cancelled) setLoadingDeletionStatus(false);
+          });
+        return () => {
+          cancelled = true;
+        };
+      } else {
+        setDeletionRecord(null);
+      }
     }
   }, [
     isOpen,
+    uid,
     existingProfile,
     existingPrivate,
     defaultDisplayName,
@@ -209,6 +244,40 @@ export function OnboardingModal({
       setPreferredCategory(snap.preferredCategory);
       setSkillsText(snap.skillsText);
       preAssistantProfileRef.current = null;
+    }
+  };
+
+  const handleSubmitDeletionRequest = async () => {
+    if (!existingProfile || submittingDeletion || deletionRecord) return;
+    setDeletionError(null);
+    setSubmittingDeletion(true);
+    const cleanReason = sanitizeText(deletionReason, BLUEPRINT_LIMITS.DELETION_REASON_MAX);
+    const deletionPath = `deletionRequests/${uid}`;
+    const payload: AccountDeletionRequest = {
+      uid,
+      role: existingProfile.role,
+      status: 'requested',
+      ...(cleanReason ? { reason: cleanReason } : {}),
+      requestedAt: serverTimestamp(),
+    };
+    try {
+      try {
+        await setDoc(doc(db, 'deletionRequests', uid), payload);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, deletionPath);
+      }
+      setDeletionRecord({
+        uid,
+        role: existingProfile.role,
+        status: 'requested',
+        ...(cleanReason ? { reason: cleanReason } : {}),
+      });
+      setConfirmDeletionOpen(false);
+      setDeletionReason('');
+    } catch (err: unknown) {
+      setDeletionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmittingDeletion(false);
     }
   };
 
@@ -413,7 +482,11 @@ export function OnboardingModal({
                   {aiBusy ? t.aiFillingBtn : t.aiExtractProfileBtn}
                 </button>
               </div>
-              {aiError && <p className="text-xs text-red-700">{aiError}</p>}
+              {aiError && (
+                <p className="text-xs text-red-700">
+                  {aiError} {t.aiManualFallbackNote}
+                </p>
+              )}
             </div>
           )}
 
@@ -651,6 +724,99 @@ export function OnboardingModal({
             </button>
           </div>
         </form>
+
+        {existingProfile && !loadingDeletionStatus && (
+          <div className="mt-6 pt-5 border-t border-slate-200 space-y-3">
+            {deletionRecord ? (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
+                <div className="flex items-center gap-2 font-bold text-amber-900">
+                  <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>{t.deletionRequestedBadge}</span>
+                </div>
+                <p className="leading-relaxed">
+                  {t.deletionRequestedDesc.replace('{email}', SUPPORT_EMAIL)}
+                </p>
+                {deletionRecord.reason && (
+                  <p className="text-amber-900">
+                    <span className="font-semibold">{t.deletionReasonLabel}:</span>{' '}
+                    {deletionRecord.reason}
+                  </p>
+                )}
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onSignOut();
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-amber-950 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors"
+                  >
+                    {t.deletionSignOutBtn}
+                  </button>
+                )}
+              </div>
+            ) : confirmDeletionOpen ? (
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-3">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-red-900">
+                    {t.requestDeletionTitle}
+                  </h3>
+                  <p className="text-xs text-red-800 mt-1 leading-relaxed">
+                    {t.requestDeletionConfirmSub}
+                  </p>
+                </div>
+                <label className="block">
+                  <span className="text-[11px] font-semibold text-red-900">
+                    {t.deletionReasonLabel}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={BLUEPRINT_LIMITS.DELETION_REASON_MAX}
+                    value={deletionReason}
+                    onChange={(e) => setDeletionReason(e.target.value)}
+                    placeholder={t.deletionReasonPlaceholder}
+                    className="mt-1 w-full px-3 py-2 text-xs bg-white border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                  />
+                </label>
+                {deletionError && <p className="text-xs text-red-800 font-medium">{deletionError}</p>}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={submittingDeletion}
+                    onClick={handleSubmitDeletionRequest}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.confirmDeletionBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submittingDeletion}
+                    onClick={() => {
+                      setConfirmDeletionOpen(false);
+                      setDeletionReason('');
+                      setDeletionError(null);
+                    }}
+                    className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+                  >
+                    {t.cancel}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeletionOpen(true)}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.requestDeletionBtn}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <VoiceFormAssistantModal

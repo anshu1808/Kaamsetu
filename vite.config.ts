@@ -6,7 +6,16 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const supportEmail = (
+    process.env.SUPPORT_EMAIL ||
+    process.env.VITE_SUPPORT_EMAIL ||
+    'support@kaamsetu.in'
+  ).trim();
+
   return {
+    define: {
+      __KAAMSETU_SUPPORT_EMAIL__: JSON.stringify(supportEmail),
+    },
     plugins: [
       react(),
       tailwindcss(),

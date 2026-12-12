@@ -111,6 +111,7 @@ export const BLUEPRINT_LIMITS = {
   RATING_COMMENT_MAX: 300,
   RATING_TAGS_MAX: 4,
   DPDP_VERSION_MAX: 20,
+  DELETION_REASON_MAX: 200,
 } as const;
 
 export interface UserPublicProfile {
@@ -303,4 +304,12 @@ export interface EmployerRatingSummary {
   average: number;
   count: number;
   topTags: RatingTag[];
+}
+
+export interface AccountDeletionRequest {
+  uid: string;
+  role: UserRole;
+  status: 'requested';
+  reason?: string;
+  requestedAt?: unknown;
 }

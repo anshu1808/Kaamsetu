@@ -37,11 +37,11 @@ import {
   PlusCircle,
   RotateCcw,
   Search,
-  ShieldCheck,
   Trash2,
   UserCircle2,
   X,
 } from 'lucide-react';
+import { SUPPORT_EMAIL } from './config';
 import {
   auth,
   db,
@@ -82,7 +82,6 @@ import {
 import { ApplyModal } from './components/ApplyModal';
 import { ActivityView } from './components/ActivityView';
 import { ChatView } from './components/ChatView';
-import { HelperChatDrawer } from './components/HelperChatDrawer';
 import { NeverPayBanner } from './components/NeverPayBanner';
 import { LegalDocsModal, LegalTab } from './components/LegalDocsModal';
 import { ReportBlockModal, ReportTarget } from './components/ReportBlockModal';
@@ -222,8 +221,6 @@ export default function App() {
   const [useSamplePreview, setUseSamplePreview] = useState(false);
   const sampleJobs = useMemo(() => buildSampleTestJobs(), []);
   const [autoTranslate, setAutoTranslate] = useState(false);
-  const [helperOpen, setHelperOpen] = useState(false);
-  const [helperJobContext, setHelperJobContext] = useState<JobPosting | null>(null);
 
   // Strict live GPS location state (browser memory only; required for both Work Board and Post Job)
   const [radiusKm, setRadiusKm] = useState<number>(30);
@@ -1900,10 +1897,6 @@ export default function App() {
                                       setApplyTargetJob(target);
                                     }
                                   }}
-                                  onAskSafety={(target) => {
-                                    setHelperJobContext(target);
-                                    setHelperOpen(true);
-                                  }}
                                   onToggleSave={handleToggleSaveJob}
                                   onViewDetails={(target) => handleOpenJobDetails(target, false)}
                                   onRequireAuth={(reason, action, target) =>
@@ -2203,17 +2196,6 @@ export default function App() {
                                 {t.archivedJobsBtn} ({archivedJobs.length})
                               </span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setHelperJobContext(null);
-                                setHelperOpen(true);
-                              }}
-                              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                            >
-                              <ShieldCheck className="w-4 h-4 shrink-0" />
-                              <span>{t.helperBotTitle}</span>
-                            </button>
                           </div>
                         </div>
                       </div>
@@ -2382,10 +2364,6 @@ export default function App() {
                                         setApplyTargetJob(target);
                                       }
                                     }}
-                                    onAskSafety={(target) => {
-                                      setHelperJobContext(target);
-                                      setHelperOpen(true);
-                                    }}
                                     onToggleSave={handleToggleSaveJob}
                                     onViewDetails={(target) => handleOpenJobDetails(target, false)}
                                     onRequireAuth={(reason, action, target) =>
@@ -2466,10 +2444,6 @@ export default function App() {
                               setApplyTargetJob(target);
                             }
                           }}
-                          onAskSafety={(target) => {
-                            setHelperJobContext(target);
-                            setHelperOpen(true);
-                          }}
                           onToggleSave={handleToggleSaveJob}
                           onViewDetails={(target) => handleOpenJobDetails(target, false)}
                           onRequireAuth={(reason, action, target) =>
@@ -2519,10 +2493,6 @@ export default function App() {
                                   } else {
                                     setApplyTargetJob(target);
                                   }
-                                }}
-                                onAskSafety={(target) => {
-                                  setHelperJobContext(target);
-                                  setHelperOpen(true);
                                 }}
                                 onToggleSave={handleToggleSaveJob}
                                 onViewDetails={(target) => handleOpenJobDetails(target, false)}
@@ -2733,7 +2703,7 @@ export default function App() {
 
           {/* Legal & DPDP Privacy Footer */}
           <footer className="mt-12 pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
-            <span>{t.brand} · {t.grievanceNote}</span>
+            <span>{t.brand} · {t.grievanceNote.replace('{email}', SUPPORT_EMAIL)}</span>
             <div className="flex flex-wrap items-center gap-4 font-semibold text-slate-700">
               <button
                 type="button"
@@ -2850,10 +2820,6 @@ export default function App() {
           setAutoRevealDetailsPhone(false);
         }}
         onApply={(target) => setApplyTargetJob(target)}
-        onAskSafety={(target) => {
-          setHelperJobContext(target);
-          setHelperOpen(true);
-        }}
         onToggleSave={handleToggleSaveJob}
         onRequireAuth={(reason, action, target) => {
           setDetailsJob(null);
@@ -2942,6 +2908,7 @@ export default function App() {
             setLegalTab(tab);
             setLegalOpen(true);
           }}
+          onSignOut={handleSignOut}
           onClose={() => setOnboardingOpen(false)}
           onCancelRegistration={handleCancelRegistration}
           onSaved={(savedLang, savedRole) => {
@@ -3007,21 +2974,6 @@ export default function App() {
           }}
         />
       )}
-
-      {/* Multilingual Helper & Safety Chatbot Drawer */}
-      <HelperChatDrawer
-        isOpen={helperOpen}
-        isSignedIn={!!user}
-        language={language}
-        role={profile?.role || pendingRole}
-        jobContext={helperJobContext}
-        t={t}
-        onClose={() => setHelperOpen(false)}
-        onRequireAuth={() => {
-          setHelperOpen(false);
-          handleOpenAuth('worker', t.signInToConnect);
-        }}
-      />
 
       {needRefresh && (
         <PWAUpdatePrompt

@@ -7,6 +7,17 @@ import {
   WageType,
 } from '../types';
 
+export const AI_TIMEOUT_MS = 15_000;
+
+export class AiRequestTimeoutError extends Error {
+  constructor(
+    message = 'AI helper took longer than 15 seconds. You can fill or edit the fields manually.'
+  ) {
+    super(message);
+    this.name = 'AiRequestTimeoutError';
+  }
+}
+
 export type ParsedJobDraft = AssistantJobPatch;
 
 export interface ParsedWorkerProfileDraft {
@@ -51,9 +62,71 @@ export interface TranslatedJobFields {
   shiftHours: string;
 }
 
-export interface HelperChatResponse {
-  reply: string;
-  safetyTips: string[];
+function buildManualFallbackError(rawMsg: string): Error {
+  const clean = rawMsg.trim();
+  if (!clean) {
+    return new Error(
+      'AI helper is unavailable right now. You can continue filling the fields manually.'
+    );
+  }
+  if (/manual|enter|fill|edit/i.test(clean)) {
+    return new Error(clean);
+  }
+  return new Error(`${clean} You can continue filling or editing the fields manually.`);
+}
+
+async function fetchJsonWithTimeout<T>(
+  endpoint: string,
+  headers: Record<string, string>,
+  payload: unknown,
+  isAiCall: boolean
+): Promise<T> {
+  const controller = new AbortController();
+  const timeoutMs = isAiCall ? AI_TIMEOUT_MS : 15_000;
+  const timer = globalThis.setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+    if (!res.ok) {
+      if (isAiCall) {
+        throw buildManualFallbackError(
+          data.error || `AI request failed (${res.status}).`
+        );
+      }
+      throw new Error(data.error || `Request failed (${res.status}).`);
+    }
+    return data;
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      if (isAiCall) {
+        throw new AiRequestTimeoutError();
+      }
+      throw new Error('Request timed out after 15 seconds. Please try again.');
+    }
+    if (err instanceof Error) {
+      if (isAiCall && !(err instanceof AiRequestTimeoutError)) {
+        if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
+          throw new Error(
+            'Could not reach AI helper right now. You can fill or edit the fields manually.'
+          );
+        }
+        throw buildManualFallbackError(err.message);
+      }
+      throw err;
+    }
+    throw new Error('Request failed. Please try again.');
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
 }
 
 async function postAi<T>(endpoint: string, payload: unknown): Promise<T> {
@@ -62,20 +135,15 @@ async function postAi<T>(endpoint: string, payload: unknown): Promise<T> {
     throw new Error('Please sign in first to use AI features.');
   }
   const token = await user.getIdToken();
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
+  return fetchJsonWithTimeout<T>(
+    endpoint,
+    {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify(payload),
-  });
-
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) {
-    throw new Error(data.error || `AI request failed (${res.status}).`);
-  }
-  return data;
+    payload,
+    true
+  );
 }
 
 export async function aiParseJob(params: {
@@ -127,23 +195,11 @@ export async function aiTranslateJob(params: {
   return data.translation;
 }
 
-export async function aiAskHelperChat(params: {
-  message: string;
-  language: LanguageCode;
-  role: UserRole;
-  jobContext?: {
-    title?: string;
-    shopName?: string;
-    area?: string;
-    wageAmount?: number;
-    wageType?: string;
-    showPhone?: boolean;
-  };
-}): Promise<HelperChatResponse> {
-  return postAi<HelperChatResponse>('/api/ai/helper-chat', params);
-}
-
-async function postOptionalAuth<T>(endpoint: string, payload: unknown): Promise<T> {
+async function postOptionalAuth<T>(
+  endpoint: string,
+  payload: unknown,
+  isAiCall = false
+): Promise<T> {
   const user = auth.currentUser;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -152,16 +208,7 @@ async function postOptionalAuth<T>(endpoint: string, payload: unknown): Promise<
     const token = await user.getIdToken();
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status}).`);
-  }
-  return data;
+  return fetchJsonWithTimeout<T>(endpoint, headers, payload, isAiCall);
 }
 
 export async function autocompletePlacesClient(
@@ -236,14 +283,14 @@ export async function aiTranscribeAudio(params: {
   mimeType: string;
   language: LanguageCode;
 }): Promise<{ text: string }> {
-  return postOptionalAuth<{ text: string }>('/api/ai/transcribe-audio', params);
+  return postOptionalAuth<{ text: string }>('/api/ai/transcribe-audio', params, true);
 }
 
 export async function aiSpeakText(params: {
   text: string;
   language: LanguageCode;
 }): Promise<{ audioBase64: string; mimeType: string }> {
-  return postOptionalAuth<{ audioBase64: string; mimeType: string }>('/api/ai/speak', params);
+  return postOptionalAuth<{ audioBase64: string; mimeType: string }>('/api/ai/speak', params, true);
 }
 
 export interface AssistantJobPatch {
@@ -297,5 +344,5 @@ export async function aiAssistantFormStep(params: {
   currentDraft: Record<string, unknown>;
   history: Array<{ sender: 'user' | 'assistant'; text: string }>;
 }): Promise<AssistantFormResponse> {
-  return postOptionalAuth<AssistantFormResponse>('/api/ai/assistant-form', params);
+  return postOptionalAuth<AssistantFormResponse>('/api/ai/assistant-form', params, true);
 }
