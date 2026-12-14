@@ -731,7 +731,11 @@ export function OnboardingModal({
               <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
                 <div className="flex items-center gap-2 font-bold text-amber-900">
                   <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span>{t.deletionRequestedBadge}</span>
+                  <span>
+                    {deletionRecord.status === 'completed'
+                      ? t.deletionCompletedBadge
+                      : t.deletionRequestedBadge}
+                  </span>
                 </div>
                 <p className="leading-relaxed">
                   {t.deletionRequestedDesc.replace('{email}', SUPPORT_EMAIL)}

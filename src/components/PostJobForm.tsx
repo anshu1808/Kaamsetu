@@ -745,6 +745,10 @@ export function PostJobForm({
         const details = await placeDetailsClient({
           placeId: place.placeId,
           sessionToken: getPlacesSessionToken(),
+          fallbackLabel: resolvedLabel,
+          cityHint: resolvedCity || liveGpsCity || city.trim() || savedCityHint || profile?.city || '',
+          stateHint: resolvedState || '',
+          pincodeHint: resolvedPin || pincode.trim(),
         });
         resetPlacesSessionToken();
         const hydrated = details.place;

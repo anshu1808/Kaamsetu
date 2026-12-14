@@ -9,12 +9,14 @@ import {
   serverTimestamp,
   setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ALL_RATING_TAGS,
   BLUEPRINT_LIMITS,
   EmployerRatingSummary,
+  ModerationQueueItem,
   RatingTag,
   ReportReason,
   ReportTargetType,
@@ -27,13 +29,16 @@ export async function submitAbuseReport(params: {
   reporterId: string;
   targetType: ReportTargetType;
   targetId: string;
+  targetTitle?: string;
   targetJobId?: string;
   reportedUserId?: string;
   reason: ReportReason;
   details?: string;
-}): Promise<'created' | 'already_reported'> {
-  const reportId = `${params.targetType}_${params.targetId}_${params.reporterId}`;
+}): Promise<'created' | 'auto_hidden' | 'already_reported'> {
+  const targetKey = `${params.targetType}_${params.targetId}`;
+  const reportId = `${targetKey}_${params.reporterId}`;
   const reportRef = doc(db, 'reports', reportId);
+  const queueRef = doc(db, 'moderationQueue', targetKey);
   const path = `reports/${reportId}`;
 
   try {
@@ -42,15 +47,24 @@ export async function submitAbuseReport(params: {
       return 'already_reported';
     }
   } catch (err) {
-    // Continue to attempt creation if read fails for a fresh deterministic doc
     const code = (err as { code?: string })?.code || '';
     if (code !== 'permission-denied' && code !== 'not-found') {
       handleFirestoreError(err, OperationType.GET, path);
     }
   }
 
+  let existingQueue: Omit<ModerationQueueItem, 'id'> | null = null;
+  try {
+    const queueSnap = await getDoc(queueRef);
+    if (queueSnap.exists()) {
+      existingQueue = queueSnap.data() as Omit<ModerationQueueItem, 'id'>;
+    }
+  } catch {
+    // Proceed cleanly if queue doc does not yet exist
+  }
+
   const cleanDetails = sanitizeText(params.details || '', BLUEPRINT_LIMITS.REPORT_DETAILS_MAX);
-  const payload: Record<string, unknown> = {
+  const reportPayload: Record<string, unknown> = {
     reporterId: params.reporterId,
     targetType: params.targetType,
     targetId: params.targetId,
@@ -60,20 +74,92 @@ export async function submitAbuseReport(params: {
   };
 
   if (params.targetJobId) {
-    payload.targetJobId = params.targetJobId;
+    reportPayload.targetJobId = params.targetJobId;
   }
   if (params.reportedUserId && params.reportedUserId !== params.reporterId) {
-    payload.reportedUserId = params.reportedUserId;
+    reportPayload.reportedUserId = params.reportedUserId;
   }
   if (cleanDetails) {
-    payload.details = cleanDetails;
+    reportPayload.details = cleanDetails;
+  }
+
+  const nextCount = existingQueue ? Number(existingQueue.reportCount || 0) + 1 : 1;
+  const shouldHide = Boolean(existingQueue?.hidden) || nextCount >= 3;
+  const cleanTitle =
+    sanitizeText(params.targetTitle || '', 120) ||
+    existingQueue?.targetTitle ||
+    (params.targetType === 'job' ? 'Work Post' : 'User Account');
+  const ownerId =
+    params.targetType === 'user'
+      ? params.targetId
+      : params.reportedUserId || existingQueue?.targetOwnerId;
+
+  const batch = writeBatch(db);
+  batch.set(reportRef, reportPayload);
+
+  if (!existingQueue) {
+    batch.set(queueRef, {
+      targetType: params.targetType,
+      targetId: params.targetId,
+      targetTitle: cleanTitle,
+      ...(ownerId ? { targetOwnerId: ownerId } : {}),
+      reportCount: 1,
+      hidden: false,
+      reviewStatus: 'pending',
+      lastReason: params.reason,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    batch.update(queueRef, {
+      targetTitle: cleanTitle,
+      ...(ownerId ? { targetOwnerId: ownerId } : {}),
+      reportCount: nextCount,
+      hidden: shouldHide,
+      reviewStatus: shouldHide
+        ? existingQueue.reviewStatus === 'reviewed'
+          ? 'reviewed'
+          : 'auto_hidden'
+        : 'pending',
+      lastReason: params.reason,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  if (nextCount >= 3) {
+    if (params.targetType === 'job') {
+      batch.update(doc(db, 'jobs', params.targetId), {
+        hidden: true,
+        status: 'hidden',
+        updatedAt: serverTimestamp(),
+      });
+    } else if (params.targetType === 'user') {
+      batch.update(doc(db, 'users', params.targetId), {
+        hidden: true,
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'hiddenUsers', params.targetId), {
+        uid: params.targetId,
+        hidden: true,
+        hiddenAt: serverTimestamp(),
+      });
+    }
   }
 
   try {
-    await setDoc(reportRef, payload);
-    return 'created';
+    await batch.commit();
+    return shouldHide ? 'auto_hidden' : 'created';
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchHiddenUserIds(): Promise<Set<string>> {
+  try {
+    const snap = await getDocs(query(collection(db, 'hiddenUsers'), limit(100)));
+    return new Set(snap.docs.map((d) => d.id));
+  } catch {
+    return new Set();
   }
 }
 
@@ -147,7 +233,6 @@ export async function submitWorkRating(params: {
   jobTitle: string;
   applicationId: string;
   raterId: string;
-  raterName: string;
   raterRole: UserRole;
   rateeId: string;
   rateeName: string;
@@ -170,7 +255,6 @@ export async function submitWorkRating(params: {
     jobTitle: sanitizeText(params.jobTitle, BLUEPRINT_LIMITS.JOB_TITLE_MAX) || 'Work',
     applicationId: params.applicationId,
     raterId: params.raterId,
-    raterName: sanitizeText(params.raterName, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX) || 'User',
     raterRole: params.raterRole,
     rateeId: params.rateeId,
     rateeName: sanitizeText(params.rateeName, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX) || 'User',
@@ -231,7 +315,7 @@ export async function fetchEmployerRatingsBatch(
   for (const chunk of chunks) {
     try {
       const snap = await getDocs(
-        query(collection(db, 'ratings'), where('rateeId', 'in', chunk), limit(100))
+        query(collection(db, 'ratings'), where('rateeId', 'in', chunk), limit(50))
       );
       for (const d of snap.docs) {
         const rating = { id: d.id, ...(d.data() as Omit<WorkRating, 'id'>) };

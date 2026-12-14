@@ -224,11 +224,13 @@ export async function autocompletePlacesClient(
   query: string,
   cityHint?: string,
   limit = 10,
-  pincodeHint?: string
+  pincodeHint?: string,
+  stateHint?: string
 ): Promise<{ suggestions: PlaceSuggestion[] }> {
   return postOptionalAuth<{ suggestions: PlaceSuggestion[] }>('/api/places-autocomplete', {
     query,
     cityHint,
+    stateHint,
     limit,
     pincodeHint,
   });
@@ -237,23 +239,36 @@ export async function autocompletePlacesClient(
 export async function placesSearchClient(params: {
   query: string;
   cityHint?: string;
+  stateHint?: string;
   pincodeHint?: string;
   biasLat?: number;
   biasLng?: number;
   sessionToken?: string;
   limit?: number;
-}): Promise<{ suggestions: PlaceSuggestion[]; provider?: 'google' | 'fallback' }> {
-  return postOptionalAuth<{ suggestions: PlaceSuggestion[]; provider?: 'google' | 'fallback' }>(
-    '/api/places-search',
-    params
-  );
+}): Promise<{
+  suggestions: PlaceSuggestion[];
+  provider?: 'google' | 'fallback';
+  fallbackReason?: string;
+}> {
+  return postOptionalAuth<{
+    suggestions: PlaceSuggestion[];
+    provider?: 'google' | 'fallback';
+    fallbackReason?: string;
+  }>('/api/places-search', params);
 }
 
 export async function placeDetailsClient(params: {
   placeId: string;
   sessionToken?: string;
-}): Promise<{ place: PlaceSuggestion }> {
-  return postOptionalAuth<{ place: PlaceSuggestion }>('/api/place-details', params);
+  fallbackLabel?: string;
+  cityHint?: string;
+  stateHint?: string;
+  pincodeHint?: string;
+}): Promise<{ place: PlaceSuggestion; provider?: 'google' | 'fallback' }> {
+  return postOptionalAuth<{ place: PlaceSuggestion; provider?: 'google' | 'fallback' }>(
+    '/api/place-details',
+    params
+  );
 }
 
 export async function resolveMapsLinkClient(url: string): Promise<{

@@ -54,6 +54,9 @@
           "minLength": 1,
           "maxLength": 20
         },
+        "hidden": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -63,7 +66,7 @@
           "format": "date-time"
         }
       },
-      "required": ["uid", "displayName", "role", "city", "preferredLanguage", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "role", "city", "preferredLanguage", "updatedAt"]
     },
     "UserPrivateInfo": {
       "title": "UserPrivateInfo",
@@ -205,7 +208,10 @@
         },
         "status": {
           "type": "string",
-          "enum": ["open", "filled", "closed", "cancelled"]
+          "enum": ["open", "filled", "closed", "cancelled", "hidden"]
+        },
+        "hidden": {
+          "type": "boolean"
         },
         "cancelReason": {
           "type": "string",
@@ -427,6 +433,9 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isLocked": {
+          "type": "boolean"
         },
         "createdAt": {
           "type": "string",
@@ -668,7 +677,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["open"]
+          "enum": ["open", "reviewed", "dismissed"]
         },
         "createdAt": {
           "type": "string",
@@ -676,6 +685,97 @@
         }
       },
       "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt"]
+    },
+    "ModerationQueueItem": {
+      "title": "ModerationQueueItem",
+      "description": "Aggregated non-PII report counter and system-managed hidden flag for a job or user (auto-hidden at 3 distinct reports).",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["job", "user"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "targetOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportCount": {
+          "type": "integer"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["pending", "auto_hidden", "reviewed", "dismissed"]
+        },
+        "lastReason": {
+          "type": "string",
+          "enum": ["advance_fee_scam", "fake_job", "abusive_behavior", "harassment", "wrong_info", "spam", "other"]
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "targetType",
+        "targetId",
+        "targetTitle",
+        "reportCount",
+        "hidden",
+        "reviewStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HiddenUser": {
+      "title": "HiddenUser",
+      "description": "Publicly queryable marker for user accounts auto-hidden after 3 distinct reports so their jobs are filtered out and new posts are blocked.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "hidden", "hiddenAt"]
     },
     "BlockedUser": {
       "title": "BlockedUser",
@@ -807,7 +907,6 @@
         "jobTitle",
         "applicationId",
         "raterId",
-        "raterName",
         "raterRole",
         "rateeId",
         "rateeName",
@@ -834,7 +933,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["requested"]
+          "enum": ["requested", "completed"]
         },
         "reason": {
           "type": "string",
@@ -843,6 +942,16 @@
         "requestedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "processedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         }
       },
       "required": ["uid", "role", "status", "requestedAt"]
@@ -903,15 +1012,23 @@
     },
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/AbuseReport" },
-      "description": "Abuse/scam reports submitted by verified users (reporter-readable only)."
+      "description": "Abuse/scam reports submitted by verified users (readable by reporter or app owner)."
+    },
+    "/moderationQueue/{targetKey}": {
+      "schema": { "$ref": "#/entities/ModerationQueueItem" },
+      "description": "System-only report counters and auto-hidden state; listing restricted to app owner."
+    },
+    "/hiddenUsers/{userId}": {
+      "schema": { "$ref": "#/entities/HiddenUser" },
+      "description": "Users auto-hidden after 3 distinct reports so their public listings stay hidden."
     },
     "/ratings/{ratingId}": {
       "schema": { "$ref": "#/entities/WorkRating" },
-      "description": "Verified 1-5 star post-job ratings between accepted job participants."
+      "description": "Verified 1-5 star post-job ratings between accepted job participants after Mark Work Done and work date passed."
     },
     "/deletionRequests/{userId}": {
       "schema": { "$ref": "#/entities/AccountDeletionRequest" },
-      "description": "Owner-only DPDP Act 2023 account deletion requests."
+      "description": "DPDP Act 2023 account deletion requests readable/processable by owner or app owner."
     }
   }
 }

@@ -45,6 +45,7 @@ export interface OfflinePincodeSuggestion {
 function normalizeSearchText(raw: string): string {
   return (raw || '')
     .toLowerCase()
+    .replace(/&/g, ' and ')
     .replace(/[,./\\()-]+/g, ' ')
     .replace(/\b(bazaar|bazar)\b/g, 'bazar')
     .replace(/\b(bagh|baag|bag)\b/g, 'bagh')
@@ -54,6 +55,150 @@ function normalizeSearchText(raw: string): string {
     .replace(/\b(h\.?o|s\.?o|b\.?o)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const STATE_ALIASES: Record<string, string> = {
+  'nct of delhi': 'delhi',
+  'new delhi': 'delhi',
+  'delhi': 'delhi',
+  'orissa': 'odisha',
+  'odisha': 'odisha',
+  'uttaranchal': 'uttarakhand',
+  'uttarakhand': 'uttarakhand',
+  'pondicherry': 'puducherry',
+  'puducherry': 'puducherry',
+  'andaman and nicobar': 'andaman and nicobar islands',
+  'andaman and nicobar islands': 'andaman and nicobar islands',
+  'dadra and nagar haveli': 'dadra and nagar haveli and daman and diu',
+  'daman and diu': 'dadra and nagar haveli and daman and diu',
+  'dadra and nagar haveli and daman and diu': 'dadra and nagar haveli and daman and diu',
+  'jammu and kashmir': 'jammu and kashmir',
+  'chhatisgarh': 'chhattisgarh',
+  'chhattisgarh': 'chhattisgarh',
+  'tamilnadu': 'tamil nadu',
+  'tamil nadu': 'tamil nadu',
+  'westbengal': 'west bengal',
+  'west bengal': 'west bengal',
+};
+
+const CITY_TO_STATE_HINTS: Record<string, string> = {
+  mumbai: 'maharashtra',
+  bombay: 'maharashtra',
+  pune: 'maharashtra',
+  nagpur: 'maharashtra',
+  thane: 'maharashtra',
+  nashik: 'maharashtra',
+  aurangabad: 'maharashtra',
+  'navi mumbai': 'maharashtra',
+  delhi: 'delhi',
+  'new delhi': 'delhi',
+  bengaluru: 'karnataka',
+  bangalore: 'karnataka',
+  mysuru: 'karnataka',
+  mysore: 'karnataka',
+  mangaluru: 'karnataka',
+  hubballi: 'karnataka',
+  kolkata: 'west bengal',
+  calcutta: 'west bengal',
+  howrah: 'west bengal',
+  siliguri: 'west bengal',
+  durgapur: 'west bengal',
+  chennai: 'tamil nadu',
+  madras: 'tamil nadu',
+  coimbatore: 'tamil nadu',
+  madurai: 'tamil nadu',
+  salem: 'tamil nadu',
+  tiruchirappalli: 'tamil nadu',
+  hyderabad: 'telangana',
+  warangal: 'telangana',
+  secunderabad: 'telangana',
+  ahmedabad: 'gujarat',
+  surat: 'gujarat',
+  vadodara: 'gujarat',
+  baroda: 'gujarat',
+  rajkot: 'gujarat',
+  gandhinagar: 'gujarat',
+  jaipur: 'rajasthan',
+  jodhpur: 'rajasthan',
+  udaipur: 'rajasthan',
+  kota: 'rajasthan',
+  ajmer: 'rajasthan',
+  lucknow: 'uttar pradesh',
+  kanpur: 'uttar pradesh',
+  varanasi: 'uttar pradesh',
+  banaras: 'uttar pradesh',
+  noida: 'uttar pradesh',
+  ghaziabad: 'uttar pradesh',
+  agra: 'uttar pradesh',
+  prayagraj: 'uttar pradesh',
+  allahabad: 'uttar pradesh',
+  meerut: 'uttar pradesh',
+  patna: 'bihar',
+  gaya: 'bihar',
+  muzaffarpur: 'bihar',
+  bhagalpur: 'bihar',
+  ramgarh: 'jharkhand',
+  'ramgarh cantt': 'jharkhand',
+  ranchi: 'jharkhand',
+  jamshedpur: 'jharkhand',
+  dhanbad: 'jharkhand',
+  bokaro: 'jharkhand',
+  hazaribagh: 'jharkhand',
+  indore: 'madhya pradesh',
+  bhopal: 'madhya pradesh',
+  gwalior: 'madhya pradesh',
+  jabalpur: 'madhya pradesh',
+  chandigarh: 'chandigarh',
+  ludhiana: 'punjab',
+  amritsar: 'punjab',
+  jalandhar: 'punjab',
+  patiala: 'punjab',
+  gurugram: 'haryana',
+  gurgaon: 'haryana',
+  faridabad: 'haryana',
+  panipat: 'haryana',
+  rohtak: 'haryana',
+  bhubaneswar: 'odisha',
+  cuttack: 'odisha',
+  puri: 'odisha',
+  guwahati: 'assam',
+  kochi: 'kerala',
+  cochin: 'kerala',
+  thiruvananthapuram: 'kerala',
+  kozhikode: 'kerala',
+  visakhapatnam: 'andhra pradesh',
+  vizag: 'andhra pradesh',
+  vijayawada: 'andhra pradesh',
+  tirupati: 'andhra pradesh',
+  raipur: 'chhattisgarh',
+  dehradun: 'uttarakhand',
+  haridwar: 'uttarakhand',
+  shimla: 'himachal pradesh',
+  srinagar: 'jammu and kashmir',
+  jammu: 'jammu and kashmir',
+  panaji: 'goa',
+  margao: 'goa',
+  imphal: 'manipur',
+  shillong: 'meghalaya',
+  agartala: 'tripura',
+};
+
+export function normalizeIndiaState(rawState: string): string {
+  const norm = normalizeSearchText(rawState);
+  if (!norm) return '';
+  return STATE_ALIASES[norm] || norm;
+}
+
+export function isSameIndiaState(candidateState: string, hintState: string): boolean {
+  const cleanHint = normalizeIndiaState(hintState);
+  if (!cleanHint) return true;
+  const cleanCandidate = normalizeIndiaState(candidateState);
+  if (!cleanCandidate) return false;
+  return (
+    cleanCandidate === cleanHint ||
+    cleanCandidate.includes(cleanHint) ||
+    cleanHint.includes(cleanCandidate)
+  );
 }
 
 function clampStr(val: string, maxLen: number): string {
@@ -75,13 +220,22 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 
 let cachedIndex: IndexedPinEntry[] | null = null;
 let cachedPinMap: Map<string, IndexedPinEntry> | null = null;
+let cachedStateNames: Set<string> | null = null;
+let cachedDistrictToUniqueState: Map<string, string> | null = null;
 
 function ensureDirectoryLoaded(): {
   entries: IndexedPinEntry[];
   pinMap: Map<string, IndexedPinEntry>;
+  stateNames: Set<string>;
+  districtToUniqueState: Map<string, string>;
 } {
-  if (cachedIndex && cachedPinMap) {
-    return { entries: cachedIndex, pinMap: cachedPinMap };
+  if (cachedIndex && cachedPinMap && cachedStateNames && cachedDistrictToUniqueState) {
+    return {
+      entries: cachedIndex,
+      pinMap: cachedPinMap,
+      stateNames: cachedStateNames,
+      districtToUniqueState: cachedDistrictToUniqueState,
+    };
   }
 
   const gzPath = path.resolve(__dirname, 'data', 'indiaPincodes.json.gz');
@@ -91,6 +245,8 @@ function ensureDirectoryLoaded(): {
 
   const entries: IndexedPinEntry[] = [];
   const pinMap = new Map<string, IndexedPinEntry>();
+  const stateNames = new Set<string>(Object.values(STATE_ALIASES));
+  const districtStates = new Map<string, Set<string>>();
 
   for (const [pin, rec] of Object.entries(parsed)) {
     if (!BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pin)) continue;
@@ -100,7 +256,7 @@ function ensureDirectoryLoaded(): {
     const entry: IndexedPinEntry = {
       pin,
       state,
-      stateNorm: normalizeSearchText(state),
+      stateNorm: normalizeIndiaState(state),
       district,
       districtNorm: normalizeSearchText(district),
       lat: rec.la,
@@ -110,11 +266,58 @@ function ensureDirectoryLoaded(): {
     };
     entries.push(entry);
     pinMap.set(pin, entry);
+    if (entry.stateNorm && entry.stateNorm !== 'india') {
+      stateNames.add(entry.stateNorm);
+      if (entry.districtNorm) {
+        const sSet = districtStates.get(entry.districtNorm) || new Set<string>();
+        sSet.add(entry.stateNorm);
+        districtStates.set(entry.districtNorm, sSet);
+      }
+    }
+  }
+
+  const districtToUniqueState = new Map<string, string>();
+  for (const [dist, sSet] of districtStates.entries()) {
+    if (sSet.size === 1) {
+      const onlyState = Array.from(sSet)[0];
+      if (onlyState) districtToUniqueState.set(dist, onlyState);
+    }
   }
 
   cachedIndex = entries;
   cachedPinMap = pinMap;
-  return { entries, pinMap };
+  cachedStateNames = stateNames;
+  cachedDistrictToUniqueState = districtToUniqueState;
+  return { entries, pinMap, stateNames, districtToUniqueState };
+}
+
+export function resolveHintState(cityHint = '', stateHint = ''): string {
+  const { stateNames, districtToUniqueState } = ensureDirectoryLoaded();
+
+  const cleanStateHint = normalizeIndiaState(stateHint);
+  if (cleanStateHint) {
+    if (stateNames.has(cleanStateHint)) return cleanStateHint;
+    if (CITY_TO_STATE_HINTS[cleanStateHint]) return CITY_TO_STATE_HINTS[cleanStateHint];
+    return cleanStateHint;
+  }
+
+  const cleanCity = normalizeSearchText(cityHint);
+  if (!cleanCity) return '';
+  if (CITY_TO_STATE_HINTS[cleanCity]) return CITY_TO_STATE_HINTS[cleanCity];
+  if (stateNames.has(cleanCity)) return cleanCity;
+  if (districtToUniqueState.has(cleanCity)) return districtToUniqueState.get(cleanCity) || '';
+
+  // Also check comma-separated / multi-word cityHint parts (e.g. "Vastrapur, Ahmedabad" or "Jaipur, Rajasthan")
+  for (const part of cityHint.split(/[,|-]/)) {
+    const normPart = normalizeSearchText(part);
+    if (!normPart) continue;
+    const stateCandidate = normalizeIndiaState(part);
+    if (stateNames.has(stateCandidate)) return stateCandidate;
+    if (CITY_TO_STATE_HINTS[normPart]) return CITY_TO_STATE_HINTS[normPart];
+    if (districtToUniqueState.has(normPart)) return districtToUniqueState.get(normPart) || '';
+  }
+
+  return '';
 }
 
 function buildSuggestion(
@@ -169,23 +372,32 @@ export function searchOfflinePincodeDirectory(
   rawQuery: string,
   cityHint = '',
   pincodeHint = '',
-  limit = 10
+  limit = 10,
+  stateHint = ''
 ): OfflinePincodeSuggestion[] {
   const q = rawQuery.trim();
   if (q.length < 2) return [];
   const capped = Math.max(1, Math.min(12, limit));
+  const resolvedHintState = resolveHintState(cityHint, stateHint);
 
   // If query is purely digits (3-6 chars), prioritize PIN prefix / exact PIN match
   const digitsOnly = q.replace(/\s+/g, '');
   if (/^\d{3,6}$/.test(digitsOnly)) {
     if (digitsOnly.length === 6) {
-      return lookupOfflinePincode(digitsOnly, capped);
+      const exactPinResults = lookupOfflinePincode(digitsOnly, capped);
+      if (stateHint.trim() && resolvedHintState) {
+        return exactPinResults.filter((r) => isSameIndiaState(r.state, resolvedHintState));
+      }
+      return exactPinResults;
     }
     const { entries } = ensureDirectoryLoaded();
     const cleanPinHint = pincodeHint.replace(/\D/g, '');
     const normCityHint = normalizeSearchText(cityHint);
     const matches: Array<{ score: number; item: OfflinePincodeSuggestion }> = [];
     for (const entry of entries) {
+      if (resolvedHintState && !isSameIndiaState(entry.stateNorm, resolvedHintState)) {
+        continue;
+      }
       if (entry.pin.startsWith(digitsOnly)) {
         const cityMatch =
           normCityHint &&
@@ -212,7 +424,11 @@ export function searchOfflinePincodeDirectory(
   const normQuery = normalizeSearchText(textWithoutPin);
   const tokens = normQuery.split(' ').filter((t) => t.length >= 2);
   if (tokens.length === 0) {
-    return embeddedPin ? lookupOfflinePincode(embeddedPin, capped) : [];
+    if (!embeddedPin) return [];
+    const pinHits = lookupOfflinePincode(embeddedPin, capped);
+    return resolvedHintState
+      ? pinHits.filter((r) => isSameIndiaState(r.state, resolvedHintState))
+      : pinHits;
   }
 
   const normCityHint = normalizeSearchText(cityHint);
@@ -222,6 +438,11 @@ export function searchOfflinePincodeDirectory(
   const ranked: Array<{ score: number; item: OfflinePincodeSuggestion }> = [];
 
   for (const entry of entries) {
+    // Strictly never return results from a different state when a city/state hint resolves to an Indian state
+    if (resolvedHintState && !isSameIndiaState(entry.stateNorm, resolvedHintState)) {
+      continue;
+    }
+
     // When user specifies an embedded 6-digit PIN alongside locality words (e.g. "Vastrapur 380015"),
     // prioritize that exact PIN first while also allowing city/office matches if PIN is typoed.
     const embeddedPinBoost = embeddedPin

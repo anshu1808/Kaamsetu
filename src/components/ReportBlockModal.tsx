@@ -91,6 +91,7 @@ export function ReportBlockModal({
         reporterId: uid,
         targetType: target.targetType,
         targetId: target.targetId,
+        targetTitle: target.jobTitle || target.reportedUserName || target.shopName,
         targetJobId: target.targetJobId,
         reportedUserId: canBlockUser ? blockUserTargetId : undefined,
         reason,
@@ -118,7 +119,9 @@ export function ReportBlockModal({
       const msg =
         outcome === 'already_reported'
           ? t.alreadyReportedMsg
-          : t.reportSubmittedMsg;
+          : outcome === 'auto_hidden'
+            ? t.reportAutoHiddenMsg
+            : t.reportSubmittedMsg;
       setStatusMsg(msg);
       onCompleted?.(msg);
     } catch (err: unknown) {

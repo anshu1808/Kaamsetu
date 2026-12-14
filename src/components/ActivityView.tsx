@@ -42,10 +42,17 @@ import {
   UserRole,
   WorkRating,
 } from '../types';
-import { formatDateRangeLabel, formatWage, sanitizeText } from '../utils/dates';
+import { formatDateRangeLabel, formatWage, hasWorkDatePassed, sanitizeText } from '../utils/dates';
 import { encodeGeohash } from '../utils/geo';
 import { RatingTarget } from './RatingModal';
 import { ReportTarget } from './ReportBlockModal';
+
+export interface AcceptedJobRatingMeta {
+  status: JobStatus;
+  workDate: string;
+  endDate?: string;
+  numberOfDays?: number;
+}
 
 interface ActivityViewProps {
   uid: string;
@@ -56,7 +63,7 @@ interface ActivityViewProps {
   myApplications: JobApplication[];
   incomingApplications: JobApplication[];
   archivedJobs?: ArchivedJob[];
-  acceptedJobStatusMap?: Record<string, JobStatus>;
+  acceptedJobMetaMap?: Record<string, AcceptedJobRatingMeta>;
   ratingsByMe?: WorkRating[];
   ratingsForMe?: WorkRating[];
   blockedUsers?: BlockedUser[];
@@ -88,7 +95,7 @@ export function ActivityView({
   myApplications,
   incomingApplications,
   archivedJobs = [],
-  acceptedJobStatusMap = {},
+  acceptedJobMetaMap = {},
   ratingsByMe = [],
   ratingsForMe = [],
   blockedUsers = [],
@@ -418,7 +425,7 @@ export function ActivityView({
                                 ? 'text-teal-700'
                                 : job.status === 'filled'
                                   ? 'text-amber-700'
-                                  : job.status === 'cancelled'
+                                  : job.status === 'cancelled' || job.status === 'hidden'
                                     ? 'text-red-700'
                                     : 'text-slate-600'
                             }`}
@@ -429,7 +436,9 @@ export function ActivityView({
                                 ? t.recruitmentClosedBadge
                                 : job.status === 'cancelled'
                                   ? t.statusCancelled
-                                  : t.statusClosed}
+                                  : job.status === 'hidden'
+                                    ? t.statusHidden
+                                    : t.statusClosed}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono-num">
@@ -675,7 +684,19 @@ export function ActivityView({
                                     </span>
                                   )}
                                 {app.status === 'accepted' &&
-                                  (job.status === 'filled' || job.status === 'closed') && (() => {
+                                  job.status === 'closed' && (() => {
+                                    const workDatePassed = hasWorkDatePassed(
+                                      job.workDate,
+                                      job.endDate,
+                                      job.numberOfDays
+                                    );
+                                    if (!workDatePassed) {
+                                      return (
+                                        <span className="text-[11px] font-medium text-slate-500">
+                                          {t.ratingAfterWorkDateNote}
+                                        </span>
+                                      );
+                                    }
                                     const existingRating = ratingsByMe.find(
                                       (r) => r.jobId === job.id && r.rateeId === app.workerId
                                     );
@@ -841,8 +862,18 @@ export function ActivityView({
                         )}
 
                         {app.status === 'accepted' &&
-                          (acceptedJobStatusMap[app.jobId] === 'filled' ||
-                            acceptedJobStatusMap[app.jobId] === 'closed') && (() => {
+                          acceptedJobMetaMap[app.jobId]?.status === 'closed' && (() => {
+                            const meta = acceptedJobMetaMap[app.jobId];
+                            const workDatePassed = meta
+                              ? hasWorkDatePassed(meta.workDate, meta.endDate, meta.numberOfDays)
+                              : false;
+                            if (!workDatePassed) {
+                              return (
+                                <span className="text-[11px] font-medium text-slate-500">
+                                  {t.ratingAfterWorkDateNote}
+                                </span>
+                              );
+                            }
                             const existingRating = ratingsByMe.find(
                               (r) => r.jobId === app.jobId && r.rateeId === app.employerId
                             );
@@ -1070,17 +1101,28 @@ export function ActivityView({
               )}
               <div className="divide-y divide-slate-100">
                 {ratingsForMe.slice(0, 5).map((r) => (
-                  <div key={r.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
+                  <div key={r.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-slate-900 truncate">
-                        {r.raterName} · {r.jobTitle}
+                        {r.jobTitle}
                       </span>
                       <span className="inline-flex items-center gap-1 font-mono-num font-bold text-amber-700 shrink-0">
                         <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                         <span>{r.stars}</span>
                       </span>
                     </div>
-                    {r.comment && <p className="text-xs text-slate-600">{r.comment}</p>}
+                    {r.tags && r.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {r.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-medium text-slate-700"
+                          >
+                            {t.ratingTags[tag]}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

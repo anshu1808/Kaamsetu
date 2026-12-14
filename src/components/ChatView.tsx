@@ -91,6 +91,7 @@ export function ChatView({
 
   const isDeclinedLock = relatedApp?.status === 'declined';
   const isCancelledLock =
+    Boolean(activeThread?.isLocked) ||
     relatedApp?.status === 'cancelled_by_employer' ||
     relatedApp?.status === 'withdrawn' ||
     relatedJob?.status === 'cancelled' ||

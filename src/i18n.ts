@@ -421,6 +421,25 @@ export interface TranslationDict {
   noRatingsYet: string;
   ratingCountLabel: string;
   newEmployerLabel: string;
+  statusHidden: string;
+  ratingAfterWorkDateNote: string;
+  reportAutoHiddenMsg: string;
+  deletionCompletedBadge: string;
+  ownerReviewBtn: string;
+  ownerReviewTitle: string;
+  ownerReviewSub: string;
+  ownerReportsTab: string;
+  ownerDeletionsTab: string;
+  ownerNoReportedItems: string;
+  ownerHiddenBadge: string;
+  ownerDismissUnhideBtn: string;
+  ownerKeepHiddenBtn: string;
+  ownerRestoredSuccessMsg: string;
+  ownerKeptHiddenSuccessMsg: string;
+  ownerAuthDeleteNote: string;
+  ownerNoDeletionRequests: string;
+  ownerProcessDeletionBtn: string;
+  ownerDeletionProcessedMsg: string;
   ratingTags: Record<RatingTag, string>;
   reportReasons: Record<ReportReason, string>;
   schedules: Record<ScheduleType, string>;
@@ -890,6 +909,26 @@ const en: TranslationDict = {
   noRatingsYet: 'No ratings received yet.',
   ratingCountLabel: 'ratings',
   newEmployerLabel: 'New',
+  statusHidden: 'Hidden (Reported)',
+  ratingAfterWorkDateNote: 'Rating opens after the work date passes',
+  reportAutoHiddenMsg: 'Report saved. Hidden from public lists after 3 reports from different users.',
+  deletionCompletedBadge: 'Data deleted & chats/ratings anonymized',
+  ownerReviewBtn: 'Owner Review',
+  ownerReviewTitle: 'Owner Moderation & Privacy Review',
+  ownerReviewSub: 'Review 3-report auto-hidden items and complete DPDP deletion requests.',
+  ownerReportsTab: 'Reported Items',
+  ownerDeletionsTab: 'Deletion Requests',
+  ownerNoReportedItems: 'No reported jobs or users right now.',
+  ownerHiddenBadge: 'Hidden from public lists',
+  ownerDismissUnhideBtn: 'Dismiss & Restore',
+  ownerKeepHiddenBtn: 'Keep Hidden',
+  ownerRestoredSuccessMsg: 'Reports dismissed and item restored.',
+  ownerKeptHiddenSuccessMsg: 'Item kept hidden from public lists.',
+  ownerAuthDeleteNote:
+    'Clicking Process Deletion deletes Firestore profile, private info, saved jobs, and archived jobs and anonymizes chats and ratings. Then delete the Firebase Auth login record in Firebase Console -> Authentication -> Users.',
+  ownerNoDeletionRequests: 'No account deletion requests yet.',
+  ownerProcessDeletionBtn: 'Delete & Anonymize Data',
+  ownerDeletionProcessedMsg: 'User data deleted and chats/ratings anonymized.',
   ratingTags: {
     on_time_pay: 'On-time pay',
     clear_work: 'Clear instructions',
@@ -1400,6 +1439,26 @@ const hi: TranslationDict = {
   noRatingsYet: 'अभी तक कोई रेटिंग नहीं मिली है।',
   ratingCountLabel: 'रेटिंग',
   newEmployerLabel: 'नया',
+  statusHidden: 'छिपाया गया (रिपोर्ट)',
+  ratingAfterWorkDateNote: 'काम की तारीख बीतने के बाद रेटिंग खुलेगी',
+  reportAutoHiddenMsg: 'रिपोर्ट सेव हुई। 3 अलग-अलग रिपोर्ट के बाद इसे सार्वजनिक सूची से छिपा दिया गया।',
+  deletionCompletedBadge: 'डेटा हटाया गया और चैट/रेटिंग गुमनाम की गईं',
+  ownerReviewBtn: 'मालिक समीक्षा',
+  ownerReviewTitle: 'मालिक मॉडरेशन और गोपनीयता समीक्षा',
+  ownerReviewSub: '3 रिपोर्ट के बाद छिपे आइटम और खाता हटाने के अनुरोध देखें।',
+  ownerReportsTab: 'रिपोर्ट किए गए आइटम',
+  ownerDeletionsTab: 'खाता हटाने के अनुरोध',
+  ownerNoReportedItems: 'अभी कोई रिपोर्ट किया गया काम या उपयोगकर्ता नहीं है।',
+  ownerHiddenBadge: 'सार्वजनिक सूची से छिपा हुआ',
+  ownerDismissUnhideBtn: 'खारिज करें और वापस दिखाएं',
+  ownerKeepHiddenBtn: 'छिपा रखें',
+  ownerRestoredSuccessMsg: 'रिपोर्ट खारिज की गईं और आइटम फिर दिखाया गया।',
+  ownerKeptHiddenSuccessMsg: 'आइटम सार्वजनिक सूची से छिपा रखा गया।',
+  ownerAuthDeleteNote:
+    'प्रोसेस बटन से Firestore प्रोफ़ाइल, निजी जानकारी, सेव किए काम हटते हैं और चैट व रेटिंग गुमनाम होती हैं। इसके बाद Firebase Console -> Authentication -> Users से लॉगिन खाता हटाएं।',
+  ownerNoDeletionRequests: 'अभी कोई खाता हटाने का अनुरोध नहीं है।',
+  ownerProcessDeletionBtn: 'डेटा हटाएं और गुमनाम करें',
+  ownerDeletionProcessedMsg: 'उपयोगकर्ता डेटा हटाया गया और चैट/रेटिंग गुमनाम की गईं।',
   ratingTags: {
     on_time_pay: 'समय पर भुगतान',
     clear_work: 'स्पष्ट काम',
@@ -1809,6 +1868,26 @@ const mr: TranslationDict = {
   noRatingsYet: 'अद्याप कोणतेही रेटिंग मिळालेले नाही.',
   ratingCountLabel: 'रेटिंग',
   newEmployerLabel: 'नवीन',
+  statusHidden: 'लपवलेले (तक्रार)',
+  ratingAfterWorkDateNote: 'कामाची तारीख संपल्यानंतर रेटिंग सुरू होईल',
+  reportAutoHiddenMsg: 'तक्रार जतन झाली. 3 वेगवेगळ्या तक्रारींनंतर सार्वजनिक यादीतून लपवले.',
+  deletionCompletedBadge: 'डेटा हटवला व चॅट/रेटिंग निनावी केले',
+  ownerReviewBtn: 'मालक पुनरावलोकन',
+  ownerReviewTitle: 'मालक नियंत्रण आणि गोपनीयता पुनरावलोकन',
+  ownerReviewSub: '3 तक्रारींमुळे लपवलेल्या बाबी आणि खाते हटवण्याच्या विनंत्या तपासा.',
+  ownerReportsTab: 'तक्रार केलेल्या बाबी',
+  ownerDeletionsTab: 'हटवण्याच्या विनंत्या',
+  ownerNoReportedItems: 'सध्या कोणतीही तक्रार नोंदवलेली नाही.',
+  ownerHiddenBadge: 'सार्वजनिक यादीतून लपवलेले',
+  ownerDismissUnhideBtn: 'रद्द करा व पुन्हा दाखवा',
+  ownerKeepHiddenBtn: 'लपवून ठेवा',
+  ownerRestoredSuccessMsg: 'तक्रारी रद्द केल्या आणि आयटम पुन्हा दाखवला.',
+  ownerKeptHiddenSuccessMsg: 'आयटम सार्वजनिक यादीतून लपवलेला ठेवला.',
+  ownerAuthDeleteNote:
+    'प्रोसेस क्लिक केल्यावर Firestore प्रोफाइल, खाजगी माहिती, जतन कामे हटवली जातात आणि चॅट व रेटिंग निनावी केल्या जातात. नंतर Firebase Console -> Authentication -> Users मधून Auth नोंद हटवा.',
+  ownerNoDeletionRequests: 'अद्याप खाते हटवण्याची विनंती नाही.',
+  ownerProcessDeletionBtn: 'डेटा हटवा व निनावी करा',
+  ownerDeletionProcessedMsg: 'डेटा हटवला आणि चॅट/रेटिंग निनावी केले.',
   ratingTags: {
     on_time_pay: 'वेळेत पगार',
     clear_work: 'स्पष्ट काम',
@@ -2218,6 +2297,26 @@ const bn: TranslationDict = {
   noRatingsYet: 'এখনো কোনো রেটিং পাওয়া যায়নি।',
   ratingCountLabel: 'রেটিং',
   newEmployerLabel: 'নতুন',
+  statusHidden: 'লুকানো হয়েছে (রিপোর্ট)',
+  ratingAfterWorkDateNote: 'কাজের তারিখ শেষ হলে রেটিং খোলা হবে',
+  reportAutoHiddenMsg: 'রিপোর্ট সংরক্ষিত হয়েছে। ৩টি ভিন্ন রিপোর্টের পরে এটি তালিকা থেকে লুকানো হয়েছে।',
+  deletionCompletedBadge: 'ডেটা মুছে ফেলা হয়েছে ও চ্যাট/রেটিং বেনামী হয়েছে',
+  ownerReviewBtn: 'মালিকের পর্যালোচনা',
+  ownerReviewTitle: 'মালিকের মডারেশন ও গোপনীয়তা পর্যালোচনা',
+  ownerReviewSub: '৩টি রিপোর্টে লুকানো আইটেম এবং অ্যাকাউন্ট মুছে ফেলার অনুরোধ দেখুন।',
+  ownerReportsTab: 'রিপোর্ট করা আইটেম',
+  ownerDeletionsTab: 'মুছে ফেলার অনুরোধ',
+  ownerNoReportedItems: 'এই মুহূর্তে কোনো রিপোর্ট করা আইটেম নেই।',
+  ownerHiddenBadge: 'পাবলিক তালিকা থেকে লুকানো',
+  ownerDismissUnhideBtn: 'বাতিল করুন ও ফিরিয়ে আনুন',
+  ownerKeepHiddenBtn: 'লুকিয়ে রাখুন',
+  ownerRestoredSuccessMsg: 'রিপোর্ট বাতিল করে আইটেমটি ফিরিয়ে আনা হয়েছে।',
+  ownerKeptHiddenSuccessMsg: 'আইটেমটি পাবলিক তালিকা থেকে লুকানো রাখা হয়েছে।',
+  ownerAuthDeleteNote:
+    'প্রসেস করলে Firestore প্রোফাইল, ব্যক্তিগত তথ্য ও সংরক্ষিত কাজ মুছে যাবে এবং চ্যাট ও রেটিং বেনামী হবে। এরপর Firebase Console -> Authentication -> Users থেকে লগইন মুছে দিন।',
+  ownerNoDeletionRequests: 'এখনো কোনো অ্যাকাউন্ট মুছে ফেলার অনুরোধ নেই।',
+  ownerProcessDeletionBtn: 'ডেটা মুছুন ও বেনামী করুন',
+  ownerDeletionProcessedMsg: 'ব্যবহারকারীর ডেটা মুছে ফেলা ও বেনামী করা হয়েছে।',
   ratingTags: {
     on_time_pay: 'সময়মতো বেতন',
     clear_work: 'স্পষ্ট কাজ',
@@ -2627,6 +2726,26 @@ const ta: TranslationDict = {
   noRatingsYet: 'இதுவரை மதிப்பீடுகள் எதுவும் இல்லை.',
   ratingCountLabel: 'மதிப்பீடுகள்',
   newEmployerLabel: 'புதியது',
+  statusHidden: 'மறைக்கப்பட்டது (புகார்)',
+  ratingAfterWorkDateNote: 'வேலை தேதி முடிந்த பிறகு மதிப்பீடு திறக்கும்',
+  reportAutoHiddenMsg: 'புகார் சேமிக்கப்பட்டது. 3 வேறுபட்ட புகார்களுக்குப் பிறகு பொது பட்டியலிலிருந்து மறைக்கப்பட்டது.',
+  deletionCompletedBadge: 'தரவு நீக்கப்பட்டது & அரட்டை/மதிப்பீடுகள் அடையாளமற்றதாக்கப்பட்டன',
+  ownerReviewBtn: 'உரிமையாளர் ஆய்வு',
+  ownerReviewTitle: 'உரிமையாளர் கட்டுப்பாடு & தனியுரிமை ஆய்வு',
+  ownerReviewSub: '3 புகார்களால் மறைக்கப்பட்டவை மற்றும் கணக்கு நீக்கக் கோரிக்கைகளைப் பார்க்கவும்.',
+  ownerReportsTab: 'புகார் செய்யப்பட்டவை',
+  ownerDeletionsTab: 'நீக்கக் கோரிக்கைகள்',
+  ownerNoReportedItems: 'தற்போது புகார்கள் எதுவும் இல்லை.',
+  ownerHiddenBadge: 'பொது பட்டியலிலிருந்து மறைக்கப்பட்டது',
+  ownerDismissUnhideBtn: 'தள்ளுபடி செய்து மீட்டெடு',
+  ownerKeepHiddenBtn: 'மறைத்தே வை',
+  ownerRestoredSuccessMsg: 'புகார்கள் தள்ளுபடி செய்யப்பட்டு மீண்டும் காட்டப்பட்டது.',
+  ownerKeptHiddenSuccessMsg: 'பொது பட்டியலிலிருந்து மறைத்தே வைக்கப்பட்டது.',
+  ownerAuthDeleteNote:
+    'செயல்படுத்து என்பதைக் கிளிக் செய்தால் Firestore சுயவிவரம், தனிப்பட்ட தகவல், சேமித்த வேலைகள் நீக்கப்பட்டு அரட்டை/மதிப்பீடுகள் அடையாளமற்றதாக்கப்படும். பிறகு Firebase Console -> Authentication -> Users இல் கணக்கை நீக்கவும்.',
+  ownerNoDeletionRequests: 'கணக்கு நீக்கக் கோரிக்கைகள் இன்னும் இல்லை.',
+  ownerProcessDeletionBtn: 'தரவை நீக்கி அடையாளமற்றதாக்கு',
+  ownerDeletionProcessedMsg: 'பயனர் தரவு நீக்கப்பட்டு அடையாளமற்றதாக்கப்பட்டது.',
   ratingTags: {
     on_time_pay: 'நேரத்திற்கு சம்பளம்',
     clear_work: 'தெளிவான வேலை',

@@ -23,7 +23,7 @@ export type ScheduleType =
   | 'specific_date'
   | 'date_range';
 
-export type JobStatus = 'open' | 'filled' | 'closed' | 'cancelled';
+export type JobStatus = 'open' | 'filled' | 'closed' | 'cancelled' | 'hidden';
 
 export type ApplicationStatus =
   | 'pending'
@@ -73,6 +73,7 @@ export type WorkerRatingTag = (typeof RATING_TAGS_FOR_WORKER)[number];
 export type RatingTag = (typeof ALL_RATING_TAGS)[number];
 
 export const DPDP_POLICY_VERSION = '2026-01';
+export const APP_OWNER_EMAIL = 'anshu.accent@gmail.com';
 
 export const BLUEPRINT_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
@@ -126,6 +127,7 @@ export interface UserPublicProfile {
   dpdpConsentAccepted?: boolean;
   dpdpConsentAt?: unknown;
   dpdpConsentVersion?: string;
+  hidden?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -207,6 +209,7 @@ export interface JobPosting {
   showPhone: boolean;
   contactPhone: string;
   status: JobStatus;
+  hidden?: boolean;
   cancelReason?: string;
   cancelledBy?: CancelledBy;
   cancelledAt?: unknown;
@@ -243,6 +246,7 @@ export interface ChatThread {
   workerName: string;
   lastMessage: string;
   lastSenderId: string;
+  isLocked?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -265,8 +269,24 @@ export interface AbuseReport {
   reportedUserId?: string;
   reason: ReportReason;
   details?: string;
-  status: 'open';
+  status: 'open' | 'reviewed' | 'dismissed';
   createdAt?: unknown;
+}
+
+export interface ModerationQueueItem {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  targetTitle: string;
+  targetOwnerId?: string;
+  reportCount: number;
+  hidden: boolean;
+  reviewStatus: 'pending' | 'auto_hidden' | 'reviewed' | 'dismissed';
+  lastReason?: ReportReason;
+  reviewedAt?: unknown;
+  reviewedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface BlockedUser {
@@ -289,7 +309,7 @@ export interface WorkRating {
   jobTitle: string;
   applicationId: string;
   raterId: string;
-  raterName: string;
+  raterName?: string;
   raterRole: UserRole;
   rateeId: string;
   rateeName: string;
@@ -309,7 +329,9 @@ export interface EmployerRatingSummary {
 export interface AccountDeletionRequest {
   uid: string;
   role: UserRole;
-  status: 'requested';
+  status: 'requested' | 'completed';
   reason?: string;
   requestedAt?: unknown;
+  completedAt?: unknown;
+  processedBy?: string;
 }

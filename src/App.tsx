@@ -37,6 +37,7 @@ import {
   PlusCircle,
   RotateCcw,
   Search,
+  ShieldAlert,
   Trash2,
   UserCircle2,
   X,
@@ -80,12 +81,13 @@ import {
   PostJobForm,
 } from './components/PostJobForm';
 import { ApplyModal } from './components/ApplyModal';
-import { ActivityView } from './components/ActivityView';
+import { AcceptedJobRatingMeta, ActivityView } from './components/ActivityView';
 import { ChatView } from './components/ChatView';
 import { NeverPayBanner } from './components/NeverPayBanner';
 import { LegalDocsModal, LegalTab } from './components/LegalDocsModal';
 import { ReportBlockModal, ReportTarget } from './components/ReportBlockModal';
 import { RatingModal, RatingTarget } from './components/RatingModal';
+import { OwnerModerationModal } from './components/OwnerModerationModal';
 import { buildSampleTestJobs } from './data/sampleJobs';
 import {
   geocodeAddressClient,
@@ -95,8 +97,10 @@ import {
   PlaceSuggestion,
   reverseGeocodeClient,
 } from './services/aiClient';
+import { isOwnerEmailVerified } from './services/ownerAdmin';
 import {
   fetchEmployerRatingsBatch,
+  fetchHiddenUserIds,
   unblockJobPost,
   unblockUserAccount,
 } from './services/trustSafety';
@@ -203,14 +207,16 @@ export default function App() {
   const [recentArchivedToast, setRecentArchivedToast] = useState<ArchivedJob | null>(null);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([]);
   const [blockedJobs, setBlockedJobs] = useState<BlockedJob[]>([]);
+  const [hiddenUserIds, setHiddenUserIds] = useState<Set<string>>(new Set());
   const [employerRatings, setEmployerRatings] = useState<Record<string, EmployerRatingSummary>>({});
   const [ratingsByMe, setRatingsByMe] = useState<WorkRating[]>([]);
   const [ratingsForMe, setRatingsForMe] = useState<WorkRating[]>([]);
-  const [acceptedJobStatusMap, setAcceptedJobStatusMap] = useState<Record<string, JobStatus>>({});
+  const [acceptedJobMetaMap, setAcceptedJobMetaMap] = useState<Record<string, AcceptedJobRatingMeta>>({});
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab>('privacy');
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [ratingTarget, setRatingTarget] = useState<RatingTarget | null>(null);
+  const [ownerModOpen, setOwnerModOpen] = useState(false);
   const [trustToast, setTrustToast] = useState<string | null>(null);
 
   // Job board filters & AI helpers
@@ -293,9 +299,10 @@ export default function App() {
         setBlockedJobs([]);
         setRatingsByMe([]);
         setRatingsForMe([]);
-        setAcceptedJobStatusMap({});
+        setAcceptedJobMetaMap({});
         setReportTarget(null);
         setRatingTarget(null);
+        setOwnerModOpen(false);
         setSavedOnlyFilter(false);
         setActiveTab('board');
         setActiveChatId(null);
@@ -529,18 +536,8 @@ export default function App() {
       (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/blockedJobs`)
     );
 
-    const unsubRatingsByMe = onSnapshot(
-      query(collection(db, 'ratings'), where('raterId', '==', uid), limit(100)),
-      (snap) => {
-        setRatingsByMe(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WorkRating, 'id'>) }))
-        );
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'ratings')
-    );
-
     const unsubRatingsForMe = onSnapshot(
-      query(collection(db, 'ratings'), where('rateeId', '==', uid), limit(100)),
+      query(collection(db, 'ratings'), where('rateeId', '==', uid), limit(50)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<WorkRating, 'id'>) }))
@@ -560,19 +557,18 @@ export default function App() {
       unsubArchivedJobs();
       unsubBlockedUsers();
       unsubBlockedJobs();
-      unsubRatingsByMe();
       unsubRatingsForMe();
     };
   }, [authReady, uid]);
 
-  // Fetch status of jobs for worker's accepted applications so post-job ratings unlock when filled/closed
+  // Fetch status and work dates of jobs for worker's accepted applications
   useEffect(() => {
     if (!authReady || !uid) return;
     const acceptedJobIds = Array.from(
       new Set(myApplications.filter((a) => a.status === 'accepted').map((a) => a.jobId))
     );
     if (acceptedJobIds.length === 0) {
-      setAcceptedJobStatusMap({});
+      setAcceptedJobMetaMap({});
       return;
     }
 
@@ -582,8 +578,21 @@ export default function App() {
         try {
           const snap = await getDoc(doc(db, 'jobs', jobId));
           if (snap.exists()) {
-            const data = snap.data() as { status?: JobStatus };
-            return [jobId, data.status || 'open'] as const;
+            const data = snap.data() as {
+              status?: JobStatus;
+              workDate?: string;
+              endDate?: string;
+              numberOfDays?: number;
+            };
+            return [
+              jobId,
+              {
+                status: data.status || 'open',
+                workDate: data.workDate || '',
+                endDate: data.endDate,
+                numberOfDays: data.numberOfDays,
+              } satisfies AcceptedJobRatingMeta,
+            ] as const;
           }
         } catch {
           // Ignore individual read failures
@@ -592,11 +601,11 @@ export default function App() {
       })
     ).then((entries) => {
       if (cancelled) return;
-      const nextMap: Record<string, JobStatus> = {};
+      const nextMap: Record<string, AcceptedJobRatingMeta> = {};
       for (const entry of entries) {
         if (entry) nextMap[entry[0]] = entry[1];
       }
-      setAcceptedJobStatusMap(nextMap);
+      setAcceptedJobMetaMap(nextMap);
     });
 
     return () => {
@@ -604,10 +613,72 @@ export default function App() {
     };
   }, [authReady, uid, myApplications]);
 
+  // Deterministic getDoc lookups for ratings submitted by current user (avoids non-rateeId list queries)
+  const loadRatingsByMe = useCallback(async () => {
+    if (!authReady || !uid) {
+      setRatingsByMe([]);
+      return;
+    }
+
+    const ratingIds = new Set<string>();
+    for (const app of myApplications) {
+      if (app.status !== 'accepted') continue;
+      if (acceptedJobMetaMap[app.jobId]?.status !== 'closed') continue;
+      ratingIds.add(`${app.jobId}_${uid}_${app.employerId}`);
+    }
+    for (const job of myJobs) {
+      if (job.status !== 'closed') continue;
+      for (const app of incomingApplications) {
+        if (app.jobId === job.id && app.status === 'accepted') {
+          ratingIds.add(`${job.id}_${uid}_${app.workerId}`);
+        }
+      }
+    }
+
+    if (ratingIds.size === 0) {
+      setRatingsByMe([]);
+      return;
+    }
+
+    const docs = await Promise.all(
+      Array.from(ratingIds).map(async (ratingId) => {
+        try {
+          const snap = await getDoc(doc(db, 'ratings', ratingId));
+          if (snap.exists()) {
+            return { id: snap.id, ...(snap.data() as Omit<WorkRating, 'id'>) };
+          }
+        } catch {
+          // ignore missing rating doc
+        }
+        return null;
+      })
+    );
+    setRatingsByMe(docs.filter((item): item is WorkRating => item !== null));
+  }, [authReady, uid, myApplications, acceptedJobMetaMap, myJobs, incomingApplications]);
+
+  useEffect(() => {
+    void loadRatingsByMe();
+  }, [loadRatingsByMe]);
+
+  const refreshHiddenUsers = useCallback(async () => {
+    const hiddenSet = await fetchHiddenUserIds();
+    setHiddenUserIds(hiddenSet);
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    void refreshHiddenUsers();
+  }, [authReady, refreshHiddenUsers]);
+
   // Batch fetch employer ratings for visible open & nearby job listings
   const refreshEmployerRatings = useCallback(async () => {
     const employerIds = Array.from(
-      new Set([...openJobs, ...nearbyJobs].map((j) => j.employerId).filter(Boolean))
+      new Set(
+        [...openJobs, ...nearbyJobs]
+          .filter((j) => !j.hidden && j.status !== 'hidden' && !hiddenUserIds.has(j.employerId))
+          .map((j) => j.employerId)
+          .filter(Boolean)
+      )
     );
     if (employerIds.length === 0) {
       setEmployerRatings({});
@@ -615,7 +686,7 @@ export default function App() {
     }
     const summaries = await fetchEmployerRatingsBatch(employerIds);
     setEmployerRatings(summaries);
-  }, [openJobs, nearbyJobs]);
+  }, [openJobs, nearbyJobs, hiddenUserIds]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -824,6 +895,10 @@ export default function App() {
         const details = await placeDetailsClient({
           placeId: place.placeId,
           sessionToken: getWorkerPlacesSession(),
+          fallbackLabel: nextLabel,
+          cityHint: place.city || liveGpsCity || profile?.city || '',
+          stateHint: place.state || '',
+          pincodeHint: place.pincode || '',
         });
         workerPlacesSessionRef.current = '';
         nextLat = details.place.lat;
@@ -976,6 +1051,8 @@ export default function App() {
 
     const results: JobWithDistance[] = [];
     for (const job of pool) {
+      if (job.hidden || job.status === 'hidden') continue;
+      if (hiddenUserIds.has(job.employerId)) continue;
       if (archivedJobIds.has(job.id)) continue;
       if (blockedJobIds.has(job.id)) continue;
       if (blockedUserIds.has(job.employerId)) continue;
@@ -1041,6 +1118,7 @@ export default function App() {
     archivedJobIds,
     blockedJobIds,
     blockedUserIds,
+    hiddenUserIds,
   ]);
 
   useEffect(() => {
@@ -1080,6 +1158,7 @@ export default function App() {
           workerName: sanitizeText(params.workerName, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
           lastMessage: '',
           lastSenderId: uid,
+          isLocked: false,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -1522,6 +1601,16 @@ export default function App() {
                       ? t.switchToShopperBtn
                       : t.switchRoleBtn}
                 </button>
+                {isOwnerEmailVerified(user.email, user.emailVerified) && (
+                  <button
+                    type="button"
+                    onClick={() => setOwnerModOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 border border-red-200 font-semibold text-red-800 whitespace-nowrap"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.ownerReviewBtn}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -2675,7 +2764,7 @@ export default function App() {
                   myApplications={myApplications}
                   incomingApplications={incomingApplications}
                   archivedJobs={archivedJobs}
-                  acceptedJobStatusMap={acceptedJobStatusMap}
+                  acceptedJobMetaMap={acceptedJobMetaMap}
                   ratingsByMe={ratingsByMe}
                   ratingsForMe={ratingsForMe}
                   blockedUsers={blockedUsers}
@@ -3003,13 +3092,27 @@ export default function App() {
         <RatingModal
           isOpen={!!ratingTarget}
           raterId={user.uid}
-          raterName={profile?.displayName || user.displayName || user.email || 'User'}
           raterRole={profile?.role || pendingRole}
           target={ratingTarget}
           t={t}
           onClose={() => setRatingTarget(null)}
           onRated={() => {
             setTrustToast(t.ratingSubmittedBadge);
+            void loadRatingsByMe();
+            void refreshEmployerRatings();
+          }}
+        />
+      )}
+
+      {/* Owner-Only Moderation & Deletion Review Modal */}
+      {user && isOwnerEmailVerified(user.email, user.emailVerified) && (
+        <OwnerModerationModal
+          isOpen={ownerModOpen}
+          ownerUid={user.uid}
+          t={t}
+          onClose={() => setOwnerModOpen(false)}
+          onUpdated={() => {
+            void refreshHiddenUsers();
             void refreshEmployerRatings();
           }}
         />

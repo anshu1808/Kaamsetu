@@ -143,3 +143,39 @@ export function buildGoogleCalendarUrl(params: {
   return url.toString();
 }
 
+export function getTodayIstYyyyMmDd(): string {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    if (BLUEPRINT_LIMITS.DATE_PATTERN.test(formatted)) {
+      return formatted;
+    }
+  } catch {
+    // Fallback below if Intl timeZone is unavailable
+  }
+  const istNow = new Date(Date.now() + 330 * 60 * 1000);
+  const y = istNow.getUTCFullYear();
+  const m = String(istNow.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(istNow.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function hasWorkDatePassed(
+  workDate?: string,
+  endDate?: string,
+  numberOfDays?: number
+): boolean {
+  if (!workDate || !BLUEPRINT_LIMITS.DATE_PATTERN.test(workDate)) return false;
+  const days = numberOfDays && numberOfDays > 1 ? numberOfDays : 1;
+  const resolvedEnd =
+    endDate && BLUEPRINT_LIMITS.DATE_PATTERN.test(endDate)
+      ? endDate
+      : days > 1
+        ? addDaysToYyyyMmDd(workDate, days - 1)
+        : workDate;
+  return getTodayIstYyyyMmDd() > resolvedEnd;
+}

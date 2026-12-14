@@ -17,10 +17,12 @@ import { calculateMarketWageBenchmark } from './src/data/marketWages';
 import { KNOWN_INDIA_PLACES } from './src/data/indiaLocations';
 import {
   findNearestOfflinePincode,
+  isSameIndiaState,
   lookupOfflinePincode,
+  resolveHintState,
   searchOfflinePincodeDirectory,
 } from './server/indiaPincodeDirectory';
-import { addDaysToYyyyMmDd } from './src/utils/dates';
+import { addDaysToYyyyMmDd, getTodayIstYyyyMmDd } from './src/utils/dates';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,12 +32,12 @@ const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 const FALLBACK_TEXT_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
 const TRANSCRIBE_MODEL = process.env.GEMINI_TRANSCRIBE_MODEL || 'gemini-3.5-transcribe';
 const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
-const GOOGLE_MAPS_API_KEY = (
-  process.env.GOOGLE_MAPS_API_KEY ||
-  process.env.VITE_GOOGLE_MAPS_API_KEY ||
-  ''
-).trim();
+const GOOGLE_MAPS_API_KEY = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
 const GMP_SOLUTION_ID = 'gmp_mcp_codeassist_v1_aistudio';
+const GOOGLE_PLACES_DAILY_CAP = Math.max(
+  1,
+  Number(process.env.GOOGLE_PLACES_DAILY_CAP) || 1000
+);
 
 const GEOCODING_PROVIDER = (process.env.GEOCODING_PROVIDER || 'auto').trim().toLowerCase();
 const NOMINATIM_URL = (process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org').replace(
@@ -263,19 +265,31 @@ async function verifyFirebaseIdToken(idToken: string): Promise<string | null> {
   return uid;
 }
 
-// --- Per-User Sliding Window Rate Limiter ---
+// --- Per-User Sliding Window Rate Limiters ---
 const userMinuteWindow = new Map<string, number[]>();
 const userHourWindow = new Map<string, number[]>();
 const MAX_PER_MINUTE = 20;
 const MAX_PER_HOUR = 120;
 
-function checkRateLimit(uid: string): { allowed: boolean; retryAfterSeconds?: number } {
+// Separate higher sliding-window limit specifically for /api/places-search & /api/place-details
+const placesMinuteWindow = new Map<string, number[]>();
+const placesHourWindow = new Map<string, number[]>();
+const PLACES_MAX_PER_MINUTE = 60;
+const PLACES_MAX_PER_HOUR = 600;
+
+function checkSlidingRateLimit(
+  minuteMap: Map<string, number[]>,
+  hourMap: Map<string, number[]>,
+  key: string,
+  maxPerMinute: number,
+  maxPerHour: number
+): { allowed: boolean; retryAfterSeconds?: number } {
   const now = Date.now();
   const minCutoff = now - 60_000;
   const hourCutoff = now - 3_600_000;
 
-  const recentMin = (userMinuteWindow.get(uid) || []).filter((ts) => ts > minCutoff);
-  if (recentMin.length >= MAX_PER_MINUTE) {
+  const recentMin = (minuteMap.get(key) || []).filter((ts) => ts > minCutoff);
+  if (recentMin.length >= maxPerMinute) {
     const oldest = recentMin[0];
     return {
       allowed: false,
@@ -283,8 +297,8 @@ function checkRateLimit(uid: string): { allowed: boolean; retryAfterSeconds?: nu
     };
   }
 
-  const recentHour = (userHourWindow.get(uid) || []).filter((ts) => ts > hourCutoff);
-  if (recentHour.length >= MAX_PER_HOUR) {
+  const recentHour = (hourMap.get(key) || []).filter((ts) => ts > hourCutoff);
+  if (recentHour.length >= maxPerHour) {
     const oldest = recentHour[0];
     return {
       allowed: false,
@@ -294,9 +308,29 @@ function checkRateLimit(uid: string): { allowed: boolean; retryAfterSeconds?: nu
 
   recentMin.push(now);
   recentHour.push(now);
-  userMinuteWindow.set(uid, recentMin);
-  userHourWindow.set(uid, recentHour);
+  minuteMap.set(key, recentMin);
+  hourMap.set(key, recentHour);
   return { allowed: true };
+}
+
+function checkRateLimit(uid: string): { allowed: boolean; retryAfterSeconds?: number } {
+  return checkSlidingRateLimit(
+    userMinuteWindow,
+    userHourWindow,
+    uid,
+    MAX_PER_MINUTE,
+    MAX_PER_HOUR
+  );
+}
+
+function checkPlacesRateLimit(key: string): { allowed: boolean; retryAfterSeconds?: number } {
+  return checkSlidingRateLimit(
+    placesMinuteWindow,
+    placesHourWindow,
+    key,
+    PLACES_MAX_PER_MINUTE,
+    PLACES_MAX_PER_HOUR
+  );
 }
 
 interface AuthedRequest extends Request {
@@ -359,6 +393,38 @@ async function optionalAuthAndRateLimit(
     if (!rate.allowed) {
       res.status(429).json({
         error: `Too many location requests. Please wait ${rate.retryAfterSeconds}s and try again.`,
+      });
+      return;
+    }
+
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function placesAuthAndRateLimit(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    let rateKey = `ip:${req.ip || 'guest'}`;
+
+    if (token) {
+      const uid = await verifyFirebaseIdToken(token);
+      if (uid) {
+        req.uid = uid;
+        rateKey = uid;
+      }
+    }
+
+    const rate = checkPlacesRateLimit(rateKey);
+    if (!rate.allowed) {
+      res.status(429).json({
+        error: `Too many places search requests. Please wait ${rate.retryAfterSeconds}s and try again.`,
       });
       return;
     }
@@ -444,37 +510,42 @@ const INDIAN_AREA_FALLBACKS: Array<{
   lat: number;
   lng: number;
   label: string;
+  state: string;
 }> = [
-  { keywords: ['andheri', 'mumbai'], lat: 19.1197, lng: 72.8464, label: 'Andheri West, Mumbai' },
-  { keywords: ['dadar'], lat: 19.0178, lng: 72.8478, label: 'Dadar Market, Mumbai' },
-  { keywords: ['bandra'], lat: 19.0596, lng: 72.8295, label: 'Bandra, Mumbai' },
-  { keywords: ['mumbai', 'bombay'], lat: 19.076, lng: 72.8777, label: 'Mumbai, Maharashtra' },
-  { keywords: ['karol bagh'], lat: 28.6519, lng: 77.1909, label: 'Karol Bagh, New Delhi' },
-  { keywords: ['connaught', 'chandni chowk'], lat: 28.6315, lng: 77.2167, label: 'Central Delhi, Delhi' },
-  { keywords: ['delhi', 'new delhi'], lat: 28.6139, lng: 77.209, label: 'New Delhi, Delhi' },
-  { keywords: ['kothrud'], lat: 18.5074, lng: 73.8077, label: 'Kothrud, Pune' },
-  { keywords: ['pune'], lat: 18.5204, lng: 73.8567, label: 'Pune, Maharashtra' },
-  { keywords: ['koramangala'], lat: 12.9352, lng: 77.6245, label: 'Koramangala, Bengaluru' },
-  { keywords: ['bengaluru', 'bangalore'], lat: 12.9716, lng: 77.5946, label: 'Bengaluru, Karnataka' },
-  { keywords: ['salt lake', 'kolkata', 'calcutta'], lat: 22.5726, lng: 88.3639, label: 'Kolkata, West Bengal' },
-  { keywords: ['t. nagar', 't nagar', 'chennai', 'madras'], lat: 13.0827, lng: 80.2707, label: 'Chennai, Tamil Nadu' },
-  { keywords: ['hyderabad'], lat: 17.385, lng: 78.4867, label: 'Hyderabad, Telangana' },
-  { keywords: ['ahmedabad'], lat: 23.0225, lng: 72.5714, label: 'Ahmedabad, Gujarat' },
-  { keywords: ['jaipur'], lat: 26.9124, lng: 75.7873, label: 'Jaipur, Rajasthan' },
-  { keywords: ['lucknow'], lat: 26.8467, lng: 80.9462, label: 'Lucknow, Uttar Pradesh' },
-  { keywords: ['surat'], lat: 21.1702, lng: 72.8311, label: 'Surat, Gujarat' },
-  { keywords: ['indore'], lat: 22.7196, lng: 75.8577, label: 'Indore, Madhya Pradesh' },
-  { keywords: ['patna'], lat: 25.5941, lng: 85.1376, label: 'Patna, Bihar' },
+  { keywords: ['andheri', 'mumbai'], lat: 19.1197, lng: 72.8464, label: 'Andheri West, Mumbai', state: 'Maharashtra' },
+  { keywords: ['dadar'], lat: 19.0178, lng: 72.8478, label: 'Dadar Market, Mumbai', state: 'Maharashtra' },
+  { keywords: ['bandra'], lat: 19.0596, lng: 72.8295, label: 'Bandra, Mumbai', state: 'Maharashtra' },
+  { keywords: ['mumbai', 'bombay'], lat: 19.076, lng: 72.8777, label: 'Mumbai, Maharashtra', state: 'Maharashtra' },
+  { keywords: ['karol bagh'], lat: 28.6519, lng: 77.1909, label: 'Karol Bagh, New Delhi', state: 'Delhi' },
+  { keywords: ['connaught', 'chandni chowk'], lat: 28.6315, lng: 77.2167, label: 'Central Delhi, Delhi', state: 'Delhi' },
+  { keywords: ['delhi', 'new delhi'], lat: 28.6139, lng: 77.209, label: 'New Delhi, Delhi', state: 'Delhi' },
+  { keywords: ['kothrud'], lat: 18.5074, lng: 73.8077, label: 'Kothrud, Pune', state: 'Maharashtra' },
+  { keywords: ['pune'], lat: 18.5204, lng: 73.8567, label: 'Pune, Maharashtra', state: 'Maharashtra' },
+  { keywords: ['koramangala'], lat: 12.9352, lng: 77.6245, label: 'Koramangala, Bengaluru', state: 'Karnataka' },
+  { keywords: ['bengaluru', 'bangalore'], lat: 12.9716, lng: 77.5946, label: 'Bengaluru, Karnataka', state: 'Karnataka' },
+  { keywords: ['salt lake', 'kolkata', 'calcutta'], lat: 22.5726, lng: 88.3639, label: 'Kolkata, West Bengal', state: 'West Bengal' },
+  { keywords: ['t. nagar', 't nagar', 'chennai', 'madras'], lat: 13.0827, lng: 80.2707, label: 'Chennai, Tamil Nadu', state: 'Tamil Nadu' },
+  { keywords: ['hyderabad'], lat: 17.385, lng: 78.4867, label: 'Hyderabad, Telangana', state: 'Telangana' },
+  { keywords: ['ahmedabad'], lat: 23.0225, lng: 72.5714, label: 'Ahmedabad, Gujarat', state: 'Gujarat' },
+  { keywords: ['jaipur'], lat: 26.9124, lng: 75.7873, label: 'Jaipur, Rajasthan', state: 'Rajasthan' },
+  { keywords: ['lucknow'], lat: 26.8467, lng: 80.9462, label: 'Lucknow, Uttar Pradesh', state: 'Uttar Pradesh' },
+  { keywords: ['surat'], lat: 21.1702, lng: 72.8311, label: 'Surat, Gujarat', state: 'Gujarat' },
+  { keywords: ['indore'], lat: 22.7196, lng: 75.8577, label: 'Indore, Madhya Pradesh', state: 'Madhya Pradesh' },
+  { keywords: ['patna'], lat: 25.5941, lng: 85.1376, label: 'Patna, Bihar', state: 'Bihar' },
 ];
 
-function lookupFallbackIndiaLocation(rawQuery: string): GeoPointResult | null {
+function lookupFallbackIndiaLocation(rawQuery: string, cityHint = '', stateHint = ''): GeoPointResult | null {
   const lower = rawQuery.toLowerCase();
-  for (const entry of INDIAN_AREA_FALLBACKS) {
+  const hintState = resolveHintState(cityHint, stateHint);
+  const candidates = hintState
+    ? INDIAN_AREA_FALLBACKS.filter((entry) => isSameIndiaState(entry.state, hintState))
+    : INDIAN_AREA_FALLBACKS;
+  for (const entry of candidates) {
     if (entry.keywords.every((k) => lower.includes(k))) {
       return { lat: entry.lat, lng: entry.lng, label: entry.label, isApproximate: true, source: 'directory' };
     }
   }
-  for (const entry of INDIAN_AREA_FALLBACKS) {
+  for (const entry of candidates) {
     if (entry.keywords.some((k) => lower.includes(k))) {
       return { lat: entry.lat, lng: entry.lng, label: entry.label, isApproximate: true, source: 'directory' };
     }
@@ -482,16 +553,17 @@ function lookupFallbackIndiaLocation(rawQuery: string): GeoPointResult | null {
   return null;
 }
 
-async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> {
+async function geocodeAddress(rawQuery: string, cityHint = '', stateHint = ''): Promise<GeoPointResult | null> {
   const q = rawQuery.trim().slice(0, 200);
   if (q.length < 2) return null;
-  const cacheKey = q.toLowerCase();
+  const resolvedHintState = resolveHintState(cityHint, stateHint);
+  const cacheKey = `${q.toLowerCase()}|${cityHint.toLowerCase()}|${resolvedHintState}`;
   if (geocodeCache.has(cacheKey)) {
     return geocodeCache.get(cacheKey) || null;
   }
 
-  // 1. Check bundled All-India Post PIN directory first (centroid-based -> approximate)
-  const offlineMatches = searchOfflinePincodeDirectory(q, '', '', 1);
+  // 1. Check bundled All-India Post PIN directory first (centroid-based -> approximate, strict state guard)
+  const offlineMatches = searchOfflinePincodeDirectory(q, cityHint, '', 1, stateHint);
   if (offlineMatches[0] && isWithinIndiaBounds(offlineMatches[0].lat, offlineMatches[0].lng)) {
     const res: GeoPointResult = {
       lat: offlineMatches[0].lat,
@@ -508,8 +580,11 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
     if (!allowOnlineNominatim()) return null;
     const params = new URLSearchParams({
       format: 'jsonv2',
-      limit: '1',
-      q,
+      limit: '3',
+      addressdetails: '1',
+      q: [q, cityHint && !q.toLowerCase().includes(cityHint.toLowerCase()) ? cityHint : '']
+        .filter(Boolean)
+        .join(', '),
     });
     if (countryBias) params.set('countrycodes', 'in');
 
@@ -522,26 +597,33 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
       lat?: string;
       lon?: string;
       display_name?: string;
+      address?: Record<string, string>;
     }>;
     if (!arr || arr.length === 0) return null;
-    const item = arr[0];
-    const lat = Number(item.lat);
-    const lng = Number(item.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    const shortLabel = (item.display_name || q)
-      .split(',')
-      .slice(0, 3)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .join(', ')
-      .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
-    return {
-      lat,
-      lng,
-      label: shortLabel || q.slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX),
-      source: 'osm',
-      isApproximate: false,
-    };
+    for (const item of arr) {
+      const lat = Number(item.lat);
+      const lng = Number(item.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !isWithinIndiaBounds(lat, lng)) continue;
+      const itemState = item.address?.state || '';
+      if (resolvedHintState && itemState && !isSameIndiaState(itemState, resolvedHintState)) {
+        continue;
+      }
+      const shortLabel = (item.display_name || q)
+        .split(',')
+        .slice(0, 3)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(', ')
+        .slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX);
+      return {
+        lat,
+        lng,
+        label: shortLabel || q.slice(0, BLUEPRINT_LIMITS.LOCATION_LABEL_MAX),
+        source: 'osm',
+        isApproximate: Boolean(resolvedHintState && !itemState),
+      };
+    }
+    return null;
   };
 
   try {
@@ -550,7 +632,7 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
       found = await runSearch(false);
     }
     if (!found) {
-      found = lookupFallbackIndiaLocation(q);
+      found = lookupFallbackIndiaLocation(q, cityHint, stateHint);
     }
     if (geocodeCache.size > 400) {
       geocodeCache.clear();
@@ -558,7 +640,7 @@ async function geocodeAddress(rawQuery: string): Promise<GeoPointResult | null> 
     geocodeCache.set(cacheKey, found);
     return found;
   } catch {
-    return lookupFallbackIndiaLocation(q);
+    return lookupFallbackIndiaLocation(q, cityHint, stateHint);
   }
 }
 
@@ -756,6 +838,27 @@ const googlePlaceDetailsCache = new Map<
 >();
 const GOOGLE_SEARCH_CACHE_TTL_MS = 60 * 60 * 1000;
 const GOOGLE_DETAILS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+
+let googleDailyQuotaState = {
+  dateKey: getTodayIstYyyyMmDd(),
+  count: 0,
+};
+
+function hasGooglePlacesDailyQuota(): boolean {
+  const today = getTodayIstYyyyMmDd();
+  if (googleDailyQuotaState.dateKey !== today) {
+    googleDailyQuotaState = { dateKey: today, count: 0 };
+  }
+  return googleDailyQuotaState.count < GOOGLE_PLACES_DAILY_CAP;
+}
+
+function recordGooglePlacesOutboundCall(): void {
+  const today = getTodayIstYyyyMmDd();
+  if (googleDailyQuotaState.dateKey !== today) {
+    googleDailyQuotaState = { dateKey: today, count: 0 };
+  }
+  googleDailyQuotaState.count += 1;
+}
 
 function isWithinIndiaBounds(lat: number, lng: number): boolean {
   return (
@@ -1162,19 +1265,25 @@ async function queryPhotonIndia(
 async function resolveIndianLandmarkWithGemini(
   rawQuery: string,
   cityHint: string,
-  pincodeHint: string
+  pincodeHint: string,
+  stateHint = ''
 ): Promise<PlaceSuggestionItem | null> {
   if (!process.env.GEMINI_API_KEY) return null;
+  const resolvedHintState = resolveHintState(cityHint, stateHint);
   try {
     const ai = getAiClient();
-    const hintStr = [cityHint && `City/Town hint: ${cityHint}`, pincodeHint && `PIN code hint: ${pincodeHint}`]
+    const hintStr = [
+      cityHint && `City/Town hint: ${cityHint}`,
+      resolvedHintState && `State hint: ${stateHint || resolvedHintState}`,
+      pincodeHint && `PIN code hint: ${pincodeHint}`,
+    ]
       .filter(Boolean)
       .join('. ');
     const response = await generateWithFallback(ai, MODEL_NAME, {
       contents: `Resolve this Indian locality, mohalla, club, chowk, landmark, or phonetic spelling to its real official Indian place details.
 Query: "${rawQuery}"
 ${hintStr}
-If it is a joined or phonetic spelling (like "goriyaribag" -> "Goriyari Bagh, Ramgarh Cantt", "miloni club" -> "Miloni Club / Milanee Club, Ramgarh Cantt"), return the proper standardized names and accurate coordinates in India. Set found=false if unrecognizable.`,
+If it is a joined or phonetic spelling (like "goriyaribag" -> "Goriyari Bagh, Ramgarh Cantt", "miloni club" -> "Miloni Club / Milanee Club, Ramgarh Cantt"), return the proper standardized names and accurate coordinates in India. Set found=false if unrecognizable${resolvedHintState ? ` or if no match exists inside ${stateHint || resolvedHintState}` : ''}.`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -1208,32 +1317,42 @@ If it is a joined or phonetic spelling (like "goriyaribag" -> "Goriyari Bagh, Ra
     const state = clampString(parsed.state, 50);
     const pincode = clampString((parsed.pincode || pincodeHint).replace(/\D/g, ''), BLUEPRINT_LIMITS.PINCODE_MAX);
     if (!area || !city) return null;
+    if (resolvedHintState && !isSameIndiaState(state, resolvedHintState)) {
+      return null;
+    }
 
     // Try refining coordinates against deterministic providers, but STILL mark as approximate/Gemini
     const offlineRefined =
-      searchOfflinePincodeDirectory(`${area}, ${city}`, city, pincode, 1)[0] ||
+      searchOfflinePincodeDirectory(`${area}, ${city}`, city, pincode, 1, stateHint || state)[0] ||
       (BLUEPRINT_LIMITS.PINCODE_PATTERN.test(pincode) ? lookupOfflinePincode(pincode, 1)[0] : undefined);
     const verifiedPhoton = !offlineRefined
       ? await queryPhotonIndia(`${area}, ${city}, ${state}`, 1)
       : [];
     const verifiedOsm =
       !offlineRefined && !verifiedPhoton[0]
-        ? await geocodeAddress(`${area}, ${city}, ${state}, India`)
+        ? await geocodeAddress(`${area}, ${city}, ${state}, India`, cityHint, stateHint)
         : null;
 
     let lat = Number(parsed.lat);
     let lng = Number(parsed.lng);
-    if (offlineRefined && isWithinIndiaBounds(offlineRefined.lat, offlineRefined.lng)) {
+    if (
+      offlineRefined &&
+      isWithinIndiaBounds(offlineRefined.lat, offlineRefined.lng) &&
+      (!resolvedHintState || isSameIndiaState(offlineRefined.state, resolvedHintState))
+    ) {
       lat = offlineRefined.lat;
       lng = offlineRefined.lng;
-    } else if (verifiedPhoton[0]) {
+    } else if (
+      verifiedPhoton[0] &&
+      (!resolvedHintState || !verifiedPhoton[0].state || isSameIndiaState(verifiedPhoton[0].state, resolvedHintState))
+    ) {
       lat = verifiedPhoton[0].lat;
       lng = verifiedPhoton[0].lng;
     } else if (verifiedOsm && isWithinIndiaBounds(verifiedOsm.lat, verifiedOsm.lng)) {
       lat = verifiedOsm.lat;
       lng = verifiedOsm.lng;
     } else if (!isWithinIndiaBounds(lat, lng)) {
-      const cityGeo = await geocodeAddress(`${city}, ${state}, India`);
+      const cityGeo = await geocodeAddress(`${city}, ${state}, India`, cityHint, stateHint);
       if (!cityGeo || !isWithinIndiaBounds(cityGeo.lat, cityGeo.lng)) return null;
       lat = cityGeo.lat;
       lng = cityGeo.lng;
@@ -1264,21 +1383,31 @@ async function autocompleteIndiaPlaces(
   rawQuery: string,
   cityHint = '',
   limit = 10,
-  pincodeHint = ''
+  pincodeHint = '',
+  stateHint = ''
 ): Promise<PlaceSuggestionItem[]> {
   const q = rawQuery.trim().slice(0, 140);
   if (q.length < 2) return [];
 
   const cappedLimit = Math.max(1, Math.min(12, limit));
-  const cacheKey = `${normalizePlaceText(q)}|${normalizePlaceText(cityHint)}|${pincodeHint}|${cappedLimit}`;
+  const resolvedHintState = resolveHintState(cityHint, stateHint);
+  const cacheKey = `${normalizePlaceText(q)}|${normalizePlaceText(cityHint)}|${resolvedHintState}|${pincodeHint}|${cappedLimit}`;
   const cached = placesAutocompleteCache.get(cacheKey);
   if (cached) return cached;
+
+  const matchesHintState = (candidateState: string): boolean => {
+    if (!resolvedHintState) return true;
+    return Boolean(candidateState) && isSameIndiaState(candidateState, resolvedHintState);
+  };
 
   // 1. Check if query contains a 6-digit PIN code (uses offline India PIN directory first)
   const pinMatch = q.match(/\b([1-9][0-9]{5})\b/);
   let pinResults: PlaceSuggestionItem[] = [];
   if (pinMatch) {
     pinResults = await lookupIndianPincode(pinMatch[1]);
+    if (stateHint.trim() && resolvedHintState) {
+      pinResults = pinResults.filter((item) => matchesHintState(item.state));
+    }
   }
 
   // 2. Score curated Indian landmarks + phonetic alias matching (handles joined/phonetic words like goriyaribag / miloni club)
@@ -1290,6 +1419,7 @@ async function autocompleteIndiaPlaces(
 
   const scoredDir: Array<{ item: PlaceSuggestionItem; score: number }> = [];
   for (const p of KNOWN_INDIA_PLACES) {
+    if (!matchesHintState(p.state)) continue;
     const aliasText = (p.aliases || []).join(' ');
     const rawHay = `${p.primaryName} ${p.area} ${p.city} ${p.state} ${p.pincode} ${p.fullLabel} ${aliasText}`;
     const hay = normalizePlaceText(rawHay);
@@ -1334,14 +1464,14 @@ async function autocompleteIndiaPlaces(
   }
   scoredDir.sort((a, b) => b.score - a.score);
 
-  // 3. Query bundled offline All-India Post PIN directory FIRST (supports both plain locality & combined "Vastrapur 380015" + city/PIN bias)
+  // 3. Query bundled offline All-India Post PIN directory FIRST (supports both plain locality & combined "Vastrapur 380015" + city/state/PIN filtering)
   const textWithoutPin = pinMatch
     ? q.replace(/\b[1-9][0-9]{5}\b/g, ' ').trim()
     : q;
   const hasCombinedTextAndPin = Boolean(pinMatch && textWithoutPin.length >= 2);
   const offlineDirItems: PlaceSuggestionItem[] =
     !pinMatch || hasCombinedTextAndPin
-      ? searchOfflinePincodeDirectory(q, cityHint, pincodeHint, cappedLimit).map((item) => ({
+      ? searchOfflinePincodeDirectory(q, cityHint, pincodeHint, cappedLimit, stateHint).map((item) => ({
           ...item,
           isApproximate: true,
         }))
@@ -1351,6 +1481,7 @@ async function autocompleteIndiaPlaces(
   const mergedLocalFirst: PlaceSuggestionItem[] = [];
   const seenKeys = new Set<string>();
   const pushUnique = (item: PlaceSuggestionItem) => {
+    if (!matchesHintState(item.state)) return;
     const key = `${normalizePlaceText(item.primaryName)}|${normalizePlaceText(item.city)}`;
     const coordKey = `${item.lat.toFixed(3)}_${item.lng.toFixed(3)}_${normalizePlaceText(item.primaryName)}`;
     if (seenKeys.has(key) || seenKeys.has(coordKey)) return;
@@ -1381,6 +1512,7 @@ async function autocompleteIndiaPlaces(
     const searchWithHint = [
       q,
       cityHint && !normQuery.includes(normalizePlaceText(cityHint)) ? cityHint : '',
+      stateHint && !normQuery.includes(normalizePlaceText(stateHint)) ? stateHint : '',
       pincodeHint && !q.includes(pincodeHint) ? pincodeHint : '',
     ]
       .filter(Boolean)
@@ -1422,6 +1554,7 @@ async function autocompleteIndiaPlaces(
               const area =
                 entry.name || addr.road || addr.neighbourhood || addr.suburb || city || q;
               const state = addr.state || '';
+              if (!matchesHintState(state)) continue;
               const postcode = (addr.postcode || '').replace(/\D/g, '').slice(0, 6);
               const primaryName = clampString(
                 [area, addr.suburb && addr.suburb !== area ? addr.suburb : '']
@@ -1483,7 +1616,7 @@ async function autocompleteIndiaPlaces(
           }>;
           const list = json?.[0]?.Status === 'Success' ? json[0].PostOffice || [] : [];
           return list
-            .filter((po) => po.Name && po.District && po.Pincode)
+            .filter((po) => po.Name && po.District && po.Pincode && matchesHintState(po.State || ''))
             .slice(0, 8)
             .map((po) => ({
               name: clampString(po.Name, BLUEPRINT_LIMITS.AREA_MAX),
@@ -1497,7 +1630,7 @@ async function autocompleteIndiaPlaces(
       })(),
     ]);
 
-    const combinedOsm = [...osmItems, ...photonItems];
+    const combinedOsm = [...osmItems, ...photonItems].filter((item) => matchesHintState(item.state));
 
     for (const osm of combinedOsm) {
       if (!osm.pincode && pincodeHint && (!cityHint || normalizePlaceText(osm.city).includes(normalizePlaceText(cityHint)))) {
@@ -1531,7 +1664,7 @@ async function autocompleteIndiaPlaces(
 
   // 4. Universal Gemini Indian Landmark / Colony Fallback when deterministic offline + online APIs find 0 matches
   if (mergedLocalFirst.length === 0 && q.length >= 3) {
-    const aiPlace = await resolveIndianLandmarkWithGemini(q, cityHint, pincodeHint);
+    const aiPlace = await resolveIndianLandmarkWithGemini(q, cityHint, pincodeHint, stateHint);
     if (aiPlace) {
       pushUnique(aiPlace);
     }
@@ -1551,7 +1684,8 @@ function resolveBiasCoordsForIndia(
   cityHint = '',
   pincodeHint = '',
   biasLat?: number,
-  biasLng?: number
+  biasLng?: number,
+  stateHint = ''
 ): { lat: number; lng: number } | null {
   if (
     typeof biasLat === 'number' &&
@@ -1577,7 +1711,7 @@ function resolveBiasCoordsForIndia(
     if (known) {
       return { lat: known.lat, lng: known.lng };
     }
-    const offCity = searchOfflinePincodeDirectory(cleanCity, cleanCity, '', 1)[0];
+    const offCity = searchOfflinePincodeDirectory(cleanCity, cleanCity, '', 1, stateHint)[0];
     if (offCity && isWithinIndiaBounds(offCity.lat, offCity.lng)) {
       return { lat: offCity.lat, lng: offCity.lng };
     }
@@ -1588,12 +1722,13 @@ function resolveBiasCoordsForIndia(
 async function searchGooglePlacesNew(params: {
   query: string;
   cityHint?: string;
+  stateHint?: string;
   pincodeHint?: string;
   biasLat?: number;
   biasLng?: number;
   sessionToken?: string;
   limit?: number;
-}): Promise<{ ok: boolean; suggestions: PlaceSuggestionItem[] }> {
+}): Promise<{ ok: boolean; dailyCapReached?: boolean; suggestions: PlaceSuggestionItem[] }> {
   if (!GOOGLE_MAPS_API_KEY || GEOCODING_PROVIDER === 'offline_only') {
     return { ok: false, suggestions: [] };
   }
@@ -1602,12 +1737,14 @@ async function searchGooglePlacesNew(params: {
   if (q.length < 2) return { ok: true, suggestions: [] };
   const cappedLimit = Math.max(1, Math.min(10, params.limit || 8));
   const cityHint = (params.cityHint || '').trim();
+  const stateHint = (params.stateHint || '').trim();
   const pincodeHint = (params.pincodeHint || '').replace(/\D/g, '');
-  const bias = resolveBiasCoordsForIndia(cityHint, pincodeHint, params.biasLat, params.biasLng);
+  const bias = resolveBiasCoordsForIndia(cityHint, pincodeHint, params.biasLat, params.biasLng, stateHint);
 
   const cacheKey = [
     normalizePlaceText(q),
     normalizePlaceText(cityHint),
+    normalizePlaceText(stateHint),
     pincodeHint,
     bias ? `${bias.lat.toFixed(2)}_${bias.lng.toFixed(2)}` : 'none',
     cappedLimit,
@@ -1616,6 +1753,11 @@ async function searchGooglePlacesNew(params: {
   const cached = googlePlacesSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { ok: true, suggestions: cached.suggestions };
+  }
+
+  // Global daily cap applies ONLY to uncached outbound calls to places.googleapis.com
+  if (!hasGooglePlacesDailyQuota()) {
+    return { ok: false, dailyCapReached: true, suggestions: [] };
   }
 
   try {
@@ -1640,6 +1782,7 @@ async function searchGooglePlacesNew(params: {
       bodyPayload.sessionToken = params.sessionToken.trim();
     }
 
+    recordGooglePlacesOutboundCall();
     const res = await fetchWithTimeout(
       'https://places.googleapis.com/v1/places:autocomplete',
       {
@@ -1726,7 +1869,14 @@ async function searchGooglePlacesNew(params: {
 async function fetchGooglePlaceDetailsNew(params: {
   placeId: string;
   sessionToken?: string;
-}): Promise<{ ok: true; place: PlaceSuggestionItem } | { ok: false; status: number; error: string }> {
+  fallbackLabel?: string;
+  cityHint?: string;
+  stateHint?: string;
+  pincodeHint?: string;
+}): Promise<
+  | { ok: true; place: PlaceSuggestionItem; provider?: 'google' | 'fallback' }
+  | { ok: false; status: number; error: string }
+> {
   const cleanId = params.placeId.trim();
   if (!/^[A-Za-z0-9_-]{8,180}$/.test(cleanId)) {
     return { ok: false, status: 400, error: 'Invalid placeId.' };
@@ -1734,14 +1884,42 @@ async function fetchGooglePlaceDetailsNew(params: {
 
   const cached = googlePlaceDetailsCache.get(cleanId);
   if (cached && cached.expiresAt > Date.now()) {
-    return { ok: true, place: cached.place };
+    return { ok: true, place: cached.place, provider: 'google' };
   }
 
+  const tryFallback = async (): Promise<PlaceSuggestionItem | null> => {
+    const label = (params.fallbackLabel || '').trim();
+    if (label.length < 2) return null;
+    const auto = await autocompleteIndiaPlaces(
+      label,
+      params.cityHint || '',
+      1,
+      params.pincodeHint || '',
+      params.stateHint || ''
+    );
+    if (auto[0]) {
+      return { ...auto[0], isApproximate: true };
+    }
+    return null;
+  };
+
   if (!GOOGLE_MAPS_API_KEY) {
+    const fb = await tryFallback();
+    if (fb) return { ok: true, place: fb, provider: 'fallback' };
     return {
       ok: false,
       status: 503,
       error: 'Google Places search is not configured on the server.',
+    };
+  }
+
+  if (!hasGooglePlacesDailyQuota()) {
+    const fb = await tryFallback();
+    if (fb) return { ok: true, place: fb, provider: 'fallback' };
+    return {
+      ok: false,
+      status: 429,
+      error: 'Daily Google Places lookup limit reached. Please use the offline suggestions or drop the pin on the map.',
     };
   }
 
@@ -1757,6 +1935,7 @@ async function fetchGooglePlaceDetailsNew(params: {
       qs.set('sessionToken', params.sessionToken.trim());
     }
 
+    recordGooglePlacesOutboundCall();
     const res = await fetchWithTimeout(
       `https://places.googleapis.com/v1/places/${encodeURIComponent(cleanId)}?${qs.toString()}`,
       {
@@ -1772,6 +1951,8 @@ async function fetchGooglePlaceDetailsNew(params: {
     );
 
     if (!res.ok) {
+      const fb = await tryFallback();
+      if (fb) return { ok: true, place: fb, provider: 'fallback' };
       return {
         ok: false,
         status: res.status === 429 ? 429 : 502,
@@ -1855,8 +2036,10 @@ async function fetchGooglePlaceDetailsNew(params: {
       expiresAt: Date.now() + GOOGLE_DETAILS_CACHE_TTL_MS,
       place,
     });
-    return { ok: true, place };
+    return { ok: true, place, provider: 'google' };
   } catch {
+    const fb = await tryFallback();
+    if (fb) return { ok: true, place: fb, provider: 'fallback' };
     return {
       ok: false,
       status: 502,
@@ -2450,10 +2633,10 @@ Extract ONLY fields mentioned or updated in the user's latest message (partial i
             } else {
               let geo =
                 effectiveArea && effectiveCity
-                  ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`)
+                  ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`, effectiveCity)
                   : null;
               if (!geo && effectiveCity) {
-                geo = await geocodeAddress(effectiveCity);
+                geo = await geocodeAddress(effectiveCity, effectiveCity);
               }
               if (geo) {
                 patch.lat = geo.lat;
@@ -2738,10 +2921,10 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
               isApproximate: true,
             }
           : effectiveArea && effectiveCity
-            ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`)
+            ? await geocodeAddress(`${effectiveArea}, ${effectiveCity}`, effectiveCity)
             : null;
         if (!geo && effectiveCity) {
-          geo = await geocodeAddress(effectiveCity);
+          geo = await geocodeAddress(effectiveCity, effectiveCity);
         }
         if (geo) {
           result.lat = geo.lat;
@@ -2761,13 +2944,14 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
     }
   });
 
-  // Google Places API (New) proxy with India restriction, per-user rate limit, TTL cache, and offline/OSM fallback
+  // Google Places API (New) proxy with dedicated higher rate limit, global daily cap, India restriction, TTL cache, and state-safe fallback
   app.post(
     '/api/places-search',
-    optionalAuthAndRateLimit,
+    placesAuthAndRateLimit,
     async (req: AuthedRequest, res: Response) => {
       const query = clampString(req.body?.query, 140);
       const cityHint = clampString(req.body?.cityHint, 60);
+      const stateHint = clampString(req.body?.stateHint, 60);
       const pincodeHint = clampString(req.body?.pincodeHint, 10).replace(/\D/g, '');
       const biasLat = req.body?.biasLat !== undefined ? Number(req.body.biasLat) : undefined;
       const biasLng = req.body?.biasLng !== undefined ? Number(req.body.biasLng) : undefined;
@@ -2782,6 +2966,7 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
       const googleRes = await searchGooglePlacesNew({
         query,
         cityHint,
+        stateHint,
         pincodeHint,
         biasLat,
         biasLng,
@@ -2798,30 +2983,46 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
         query,
         cityHint,
         limit,
-        pincodeHint
+        pincodeHint,
+        stateHint
       );
-      res.json({ suggestions: fallbackSuggestions, provider: 'fallback' });
+      res.json({
+        suggestions: fallbackSuggestions,
+        provider: 'fallback',
+        ...(googleRes.dailyCapReached ? { dailyCapReached: true } : {}),
+      });
     }
   );
 
-  // Google Places API (New) Place Details proxy (fetches coordinates & structured Indian address for selected prediction)
+  // Google Places API (New) Place Details proxy (dedicated rate limit, daily cap, and label fallback)
   app.post(
     '/api/place-details',
-    optionalAuthAndRateLimit,
+    placesAuthAndRateLimit,
     async (req: AuthedRequest, res: Response) => {
       const placeId = clampString(req.body?.placeId, 180);
       const sessionToken = clampString(req.body?.sessionToken, 128);
+      const fallbackLabel = clampString(req.body?.fallbackLabel, 180);
+      const cityHint = clampString(req.body?.cityHint, 60);
+      const stateHint = clampString(req.body?.stateHint, 60);
+      const pincodeHint = clampString(req.body?.pincodeHint, 10).replace(/\D/g, '');
       if (!placeId) {
         res.status(400).json({ error: 'placeId is required.' });
         return;
       }
 
-      const result = await fetchGooglePlaceDetailsNew({ placeId, sessionToken });
+      const result = await fetchGooglePlaceDetailsNew({
+        placeId,
+        sessionToken,
+        fallbackLabel,
+        cityHint,
+        stateHint,
+        pincodeHint,
+      });
       if (!result.ok) {
         res.status(result.status).json({ error: result.error });
         return;
       }
-      res.json({ place: result.place });
+      res.json({ place: result.place, provider: result.provider || 'google' });
     }
   );
 
@@ -2871,13 +3072,20 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
     async (req: AuthedRequest, res: Response) => {
       const query = clampString(req.body?.query, 140);
       const cityHint = clampString(req.body?.cityHint, 60);
+      const stateHint = clampString(req.body?.stateHint, 60);
       const pincodeHint = clampString(req.body?.pincodeHint, 10).replace(/\D/g, '');
       const limit = Number(req.body?.limit) || 10;
       if (query.length < 2) {
         res.json({ suggestions: [] });
         return;
       }
-      const suggestions = await autocompleteIndiaPlaces(query, cityHint, limit, pincodeHint);
+      const suggestions = await autocompleteIndiaPlaces(
+        query,
+        cityHint,
+        limit,
+        pincodeHint,
+        stateHint
+      );
       res.json({ suggestions });
     }
   );
@@ -2900,12 +3108,13 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
   app.post('/api/geocode', optionalAuthAndRateLimit, async (req: AuthedRequest, res: Response) => {
     const q = clampString(req.body?.query, 200);
     const cityHint = clampString(req.body?.cityHint, 60);
+    const stateHint = clampString(req.body?.stateHint, 60);
     const pincodeHint = clampString(req.body?.pincodeHint, 10).replace(/\D/g, '');
     if (q.length < 2) {
       res.status(400).json({ error: 'Please enter a valid area, market, or address.' });
       return;
     }
-    const auto = await autocompleteIndiaPlaces(q, cityHint, 1, pincodeHint);
+    const auto = await autocompleteIndiaPlaces(q, cityHint, 1, pincodeHint, stateHint);
     if (auto[0]) {
       res.json({
         lat: auto[0].lat,
@@ -2924,7 +3133,7 @@ Extract ONLY fields confidently mentioned or implied in this input so they merge
       });
       return;
     }
-    const geo = await geocodeAddress(q);
+    const geo = await geocodeAddress(q, cityHint, stateHint);
     if (!geo) {
       res.status(404).json({
         error: 'Could not find that address on the map. Try adding the city name or drag the pin directly.',

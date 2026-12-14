@@ -22,7 +22,6 @@ export interface RatingTarget {
 interface RatingModalProps {
   isOpen: boolean;
   raterId: string;
-  raterName: string;
   raterRole: UserRole;
   target: RatingTarget | null;
   t: TranslationDict;
@@ -33,7 +32,6 @@ interface RatingModalProps {
 export function RatingModal({
   isOpen,
   raterId,
-  raterName,
   raterRole,
   target,
   t,
@@ -98,7 +96,6 @@ export function RatingModal({
         jobTitle: target.jobTitle,
         applicationId: target.applicationId,
         raterId,
-        raterName,
         raterRole,
         rateeId: target.rateeId,
         rateeName: target.rateeName,

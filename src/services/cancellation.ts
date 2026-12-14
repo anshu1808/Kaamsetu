@@ -80,6 +80,7 @@ function addApplicantUnitToBatch(
     batch.update(doc(db, 'chats', existingChatId), {
       lastMessage: safeLastMsg,
       lastSenderId: uid,
+      isLocked: true,
       updatedAt: serverTimestamp(),
     });
     batch.set(doc(collection(db, 'chats', existingChatId, 'messages')), {
@@ -101,6 +102,7 @@ function addApplicantUnitToBatch(
         sanitizeText(app.workerName || 'Worker', BLUEPRINT_LIMITS.DISPLAY_NAME_MAX) || 'Worker',
       lastMessage: safeLastMsg,
       lastSenderId: uid,
+      isLocked: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -366,6 +368,7 @@ export async function withdrawApplicationAtomically(params: {
     batch.update(doc(db, 'chats', chatId), {
       lastMessage: safeLastMsg,
       lastSenderId: uid,
+      isLocked: true,
       updatedAt: serverTimestamp(),
     });
     batch.set(doc(collection(db, 'chats', chatId, 'messages')), {
@@ -387,6 +390,7 @@ export async function withdrawApplicationAtomically(params: {
       workerName: cleanWorkerName,
       lastMessage: safeLastMsg,
       lastSenderId: uid,
+      isLocked: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
