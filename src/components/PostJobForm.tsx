@@ -15,7 +15,9 @@ import {
   CheckCircle2,
   Crosshair,
   Eraser,
+  ExternalLink,
   History,
+  Link2,
   Loader2,
   MapPin,
   Phone,
@@ -38,11 +40,13 @@ import {
   aiGetWageHint,
   aiParseJob,
   AssistantJobPatch,
-  autocompletePlacesClient,
   FairWageHint,
   geocodeAddressClient,
   lookupPincodeClient,
+  placeDetailsClient,
+  placesSearchClient,
   PlaceSuggestion,
+  resolveMapsLinkClient,
   reverseGeocodeClient,
 } from '../services/aiClient';
 import {
@@ -195,6 +199,7 @@ interface PostJobFormProps {
   currentUser: User | null;
   profile: UserPublicProfile | null;
   defaultPhone: string;
+  savedCityHint?: string;
   language: LanguageCode;
   t: TranslationDict;
   liveGpsCoords: { lat: number; lng: number } | null;
@@ -239,6 +244,7 @@ export function PostJobForm({
   currentUser,
   profile,
   defaultPhone,
+  savedCityHint = '',
   language,
   t,
   liveGpsCoords,
@@ -314,6 +320,9 @@ export function PostJobForm({
     Boolean(initialDraft?.locationNeedsConfirmation)
   );
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
+  const [resolvingMapsLink, setResolvingMapsLink] = useState(false);
+  const [mapsLinkResolved, setMapsLinkResolved] = useState(false);
   const userGpsCoords = liveGpsCoords;
   const isLocating = locating || liveGpsStatus === 'locating';
 
@@ -334,6 +343,21 @@ export function PostJobForm({
   const autoPublishingRef = useRef(false);
   const suggestBoxRef = useRef<HTMLDivElement | null>(null);
   const preAssistantDraftRef = useRef<PostJobDraft | null>(null);
+  const placesSessionTokenRef = useRef<string>('');
+
+  const getPlacesSessionToken = useCallback(() => {
+    if (!placesSessionTokenRef.current) {
+      placesSessionTokenRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `pj_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return placesSessionTokenRef.current;
+  }, []);
+
+  const resetPlacesSessionToken = useCallback(() => {
+    placesSessionTokenRef.current = '';
+  }, []);
 
   const resolvedStartDate = resolveScheduleDate(scheduleType, customDate);
   const parsedDays =
@@ -371,7 +395,7 @@ export function PostJobForm({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  // Progressive place autocomplete filtered strictly around live GPS coordinates
+  // Progressive place autocomplete (Google Places API (New) proxy first, offline PIN/OSM fallback)
   useEffect(() => {
     const q = addressQuery.trim();
     if (q.length < 2 || !liveGpsCoords) {
@@ -384,17 +408,21 @@ export function PostJobForm({
     setSuggestionsLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await autocompletePlacesClient(
-          q,
-          liveGpsCity || city.trim(),
-          10,
-          pincode.trim()
-        );
+        const res = await placesSearchClient({
+          query: q,
+          cityHint: liveGpsCity || city.trim() || savedCityHint || profile?.city || '',
+          pincodeHint: pincode.trim(),
+          biasLat: liveGpsCoords.lat,
+          biasLng: liveGpsCoords.lng,
+          sessionToken: getPlacesSessionToken(),
+          limit: 8,
+        });
         if (!cancelled) {
           const withinRange = (res.suggestions || []).filter(
             (s) =>
+              (s.needsDetails && s.placeId) ||
               computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
-              postRadiusKm
+                postRadiusKm
           );
           setPlaceSuggestions(withinRange);
         }
@@ -413,7 +441,17 @@ export function PostJobForm({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [addressQuery, city, pincode, liveGpsCoords, liveGpsCity, postRadiusKm]);
+  }, [
+    addressQuery,
+    city,
+    pincode,
+    liveGpsCoords,
+    liveGpsCity,
+    savedCityHint,
+    profile?.city,
+    postRadiusKm,
+    getPlacesSessionToken,
+  ]);
 
   // Hydrate phone from account when available
   useEffect(() => {
@@ -679,6 +717,7 @@ export function PostJobForm({
 
   const handleSelectPlaceSuggestion = async (place: PlaceSuggestion) => {
     setSuggestionsOpen(false);
+    setMapsLinkResolved(false);
     if (!liveGpsCoords) {
       setLocationError(t.liveLocationPostRequiredErr);
       onRequestLiveLocation();
@@ -687,13 +726,68 @@ export function PostJobForm({
 
     let finalLat = place.lat;
     let finalLng = place.lng;
-    let approx = Boolean(place.isApproximate || place.source === 'gemini');
-    if (!finalLat || !finalLng) {
+    let resolvedLabel = place.fullLabel;
+    let resolvedCity = place.city;
+    let resolvedArea = place.area;
+    let resolvedState = place.state;
+    let resolvedPin = place.pincode;
+    let resolvedSource = place.source;
+    let approx = Boolean(
+      place.isApproximate ||
+        place.source === 'gemini' ||
+        place.source === 'indiapost' ||
+        place.source === 'directory'
+    );
+
+    if (place.placeId && (place.needsDetails || (!finalLat && !finalLng))) {
+      setLocating(true);
       try {
-        const geo = await geocodeAddressClient(place.fullLabel);
+        const details = await placeDetailsClient({
+          placeId: place.placeId,
+          sessionToken: getPlacesSessionToken(),
+        });
+        resetPlacesSessionToken();
+        const hydrated = details.place;
+        finalLat = hydrated.lat;
+        finalLng = hydrated.lng;
+        resolvedLabel = hydrated.fullLabel || resolvedLabel;
+        resolvedCity = hydrated.city || resolvedCity;
+        resolvedArea = hydrated.area || resolvedArea;
+        resolvedState = hydrated.state || resolvedState;
+        resolvedPin = hydrated.pincode || resolvedPin;
+        resolvedSource = hydrated.source || 'google';
+        approx = Boolean(
+          hydrated.isApproximate ||
+            resolvedSource === 'gemini' ||
+            resolvedSource === 'indiapost' ||
+            resolvedSource === 'directory'
+        );
+      } catch (err: unknown) {
+        setLocationError(err instanceof Error ? err.message : t.areaNotFoundErr);
+        setLocating(false);
+        return;
+      } finally {
+        setLocating(false);
+      }
+    } else if (!finalLat || !finalLng) {
+      try {
+        const geo = await geocodeAddressClient(
+          resolvedLabel,
+          liveGpsCity || city.trim() || savedCityHint || profile?.city || '',
+          pincode.trim()
+        );
         finalLat = geo.lat;
         finalLng = geo.lng;
-        if (geo.isApproximate || geo.source === 'gemini') {
+        resolvedLabel = geo.label || resolvedLabel;
+        resolvedCity = geo.city || resolvedCity;
+        resolvedArea = geo.area || resolvedArea;
+        resolvedPin = geo.pincode || resolvedPin;
+        if (
+          geo.isApproximate ||
+          geo.source === 'gemini' ||
+          geo.source === 'indiapost' ||
+          geo.source === 'directory'
+        ) {
           approx = true;
         }
       } catch {
@@ -704,24 +798,24 @@ export function PostJobForm({
     const applied = await applyCoordinates(
       finalLat,
       finalLng,
-      place.fullLabel,
+      resolvedLabel,
       false,
       approx
     );
     if (!applied) return;
 
-    setAddressQuery(place.fullLabel);
-    if (place.city) {
-      setCity(place.city);
+    setAddressQuery(resolvedLabel);
+    if (resolvedCity) {
+      setCity(resolvedCity);
       setWageHint(null);
     }
-    if (place.area) {
-      setArea(place.area);
+    if (resolvedArea) {
+      setArea(resolvedArea);
       setCustomAreaMode(false);
     }
-    if (place.pincode) {
-      setPincode(place.pincode);
-      lookupPincodeClient(place.pincode)
+    if (resolvedPin) {
+      setPincode(resolvedPin);
+      lookupPincodeClient(resolvedPin)
         .then((pinRes) => {
           const localOnly = pinRes.suggestions.filter(
             (s) =>
@@ -735,16 +829,16 @@ export function PostJobForm({
 
     saveRecentPlace({
       id: place.id,
-      primaryName: place.primaryName,
-      secondaryLabel: place.secondaryLabel,
-      fullLabel: place.fullLabel,
-      city: place.city,
-      area: place.area,
-      state: place.state,
-      pincode: place.pincode,
+      primaryName: place.primaryName || resolvedArea || resolvedCity,
+      secondaryLabel: place.secondaryLabel || resolvedLabel,
+      fullLabel: resolvedLabel,
+      city: resolvedCity,
+      area: resolvedArea,
+      state: resolvedState,
+      pincode: resolvedPin,
       lat: finalLat,
       lng: finalLng,
-      placeType: place.source,
+      placeType: resolvedSource,
     });
   };
 
@@ -777,6 +871,7 @@ export function PostJobForm({
 
   const handleUseCurrentLocation = () => {
     setLocationError(null);
+    setMapsLinkResolved(false);
     onRequestLiveLocation();
     if (liveGpsCoords) {
       applyCoordinates(
@@ -801,16 +896,34 @@ export function PostJobForm({
       return;
     }
     setLocationError(null);
+    setMapsLinkResolved(false);
     setLocating(true);
     setSuggestionsOpen(false);
-    const activeCityHint = (overrideCityHint ?? liveGpsCity ?? city).trim();
+    const activeCityHint = (
+      overrideCityHint ??
+      liveGpsCity ??
+      city ??
+      savedCityHint ??
+      profile?.city ??
+      ''
+    ).trim();
     const activePinHint = (overridePinHint ?? pincode).trim();
     try {
-      const auto = await autocompletePlacesClient(q, activeCityHint, 6, activePinHint);
+      const auto = await placesSearchClient({
+        query: q,
+        cityHint: activeCityHint,
+        pincodeHint: activePinHint,
+        biasLat: liveGpsCoords.lat,
+        biasLng: liveGpsCoords.lng,
+        sessionToken: getPlacesSessionToken(),
+        limit: 6,
+      });
       const localMatch = auto.suggestions.find(
         (s) =>
-          computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
-          postRadiusKm
+          (!s.needsDetails &&
+            computeDistanceKm(liveGpsCoords.lat, liveGpsCoords.lng, s.lat, s.lng) <=
+              postRadiusKm) ||
+          (s.needsDetails && s.placeId)
       );
       if (localMatch) {
         await handleSelectPlaceSuggestion(localMatch);
@@ -829,7 +942,12 @@ export function PostJobForm({
         );
       } else {
         const res = await geocodeAddressClient(q, activeCityHint, activePinHint);
-        const approx = Boolean(res.isApproximate || res.source === 'gemini');
+        const approx = Boolean(
+          res.isApproximate ||
+            res.source === 'gemini' ||
+            res.source === 'indiapost' ||
+            res.source === 'directory'
+        );
         const applied = await applyCoordinates(res.lat, res.lng, res.label, false, approx);
         if (applied) {
           if (res.city) setCity(res.city);
@@ -846,6 +964,49 @@ export function PostJobForm({
 
   const handleGeocodeAddress = async () => {
     await resolveAddressString(addressQuery);
+  };
+
+  const handleResolveMapsLink = async () => {
+    const rawUrl = mapsLinkInput.trim();
+    if (!rawUrl) return;
+    if (!liveGpsCoords) {
+      setLocationError(t.liveLocationPostRequiredErr);
+      onRequestLiveLocation();
+      return;
+    }
+    setLocationError(null);
+    setMapsLinkResolved(false);
+    setResolvingMapsLink(true);
+    try {
+      const res = await resolveMapsLinkClient(rawUrl);
+      const applied = await applyCoordinates(
+        res.lat,
+        res.lng,
+        res.label,
+        true,
+        Boolean(res.isApproximate)
+      );
+      if (!applied) return;
+      setMapsLinkResolved(true);
+      if (res.label) setAddressQuery(res.label);
+      if (res.city) {
+        setCity(res.city);
+        setWageHint(null);
+      }
+      if (res.area) {
+        setArea(res.area);
+        setCustomAreaMode(false);
+      }
+      if (res.pincode && BLUEPRINT_LIMITS.PINCODE_PATTERN.test(res.pincode)) {
+        setPincode(res.pincode);
+      }
+    } catch (err: unknown) {
+      setLocationError(
+        err instanceof Error && err.message ? err.message : t.mapsLinkNoCoordsErr
+      );
+    } finally {
+      setResolvingMapsLink(false);
+    }
   };
 
   const handleResolveStructuredArea = async () => {
@@ -875,6 +1036,7 @@ export function PostJobForm({
 
     setLocating(true);
     setLocationError(null);
+    setMapsLinkResolved(false);
     try {
       const res = await lookupPincodeClient(digitsOnly);
       if (res.suggestions.length > 0) {
@@ -902,7 +1064,20 @@ export function PostJobForm({
         setPinLocalities(localSuggestions);
         setCustomAreaMode(false);
         const first = localSuggestions[0];
-        const applied = await applyCoordinates(first.lat, first.lng, first.fullLabel);
+        const isApprox = Boolean(
+          first.isApproximate ??
+            (first.source === 'indiapost' ||
+              first.source === 'directory' ||
+              first.source === 'gemini' ||
+              true)
+        );
+        const applied = await applyCoordinates(
+          first.lat,
+          first.lng,
+          first.fullLabel,
+          false,
+          isApprox
+        );
         if (applied) {
           if (first.city) {
             setCity(first.city);
@@ -1112,6 +1287,8 @@ export function PostJobForm({
       setAddressQuery('');
     }
     setLocationNeedsConfirmation(false);
+    setMapsLinkInput('');
+    setMapsLinkResolved(false);
     setWageHint(null);
     setErrorMsg(null);
     setLocationError(null);
@@ -1169,8 +1346,13 @@ export function PostJobForm({
       const nextLabel =
         patch.locationLabel ||
         [patch.area || area, patch.city || city].filter(Boolean).join(', ');
-      // Locations resolved via AI / Gemini quick-fill MUST require explicit user map confirmation
-      const needsConfirm = patch.locationApproximate !== false;
+      // Locations resolved via AI / Gemini quick-fill or centroid directories MUST require explicit user map confirmation
+      const needsConfirm =
+        patch.locationApproximate === true ||
+        patch.locationSource === 'gemini' ||
+        patch.locationSource === 'indiapost' ||
+        patch.locationSource === 'directory' ||
+        patch.locationApproximate !== false;
       const applied = await applyCoordinates(
         patch.lat,
         patch.lng,
@@ -1714,6 +1896,8 @@ export function PostJobForm({
       setAddressQuery('');
     }
     setLocationNeedsConfirmation(false);
+    setMapsLinkInput('');
+    setMapsLinkResolved(false);
     setWageHint(null);
     setErrorMsg(null);
     setLocationError(null);
@@ -2500,49 +2684,50 @@ export function PostJobForm({
             )}
 
             {/* Within-Range Place / Address / PIN Autocomplete */}
-            <div ref={suggestBoxRef} className="relative">
-              <div className="flex flex-col sm:flex-row gap-2">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    disabled={!liveGpsCoords}
-                    value={addressQuery}
-                    onFocus={() => {
-                      if (liveGpsCoords) setSuggestionsOpen(true);
-                    }}
-                    onChange={(e) => {
-                      setAddressQuery(e.target.value);
-                      if (liveGpsCoords) setSuggestionsOpen(true);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleGeocodeAddress();
-                      }
-                    }}
-                    placeholder={t.searchAddressPlaceholder}
-                    className="w-full pl-9 pr-8 py-2.5 text-xs sm:text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-                  />
-                  {suggestionsLoading && (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700 absolute right-3 top-1/2 -translate-y-1/2" />
-                  )}
+            <div className="space-y-2">
+              <div ref={suggestBoxRef} className="relative">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      disabled={!liveGpsCoords}
+                      value={addressQuery}
+                      onFocus={() => {
+                        if (liveGpsCoords) setSuggestionsOpen(true);
+                      }}
+                      onChange={(e) => {
+                        setAddressQuery(e.target.value);
+                        if (liveGpsCoords) setSuggestionsOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleGeocodeAddress();
+                        }
+                      }}
+                      placeholder={t.searchAddressPlaceholder}
+                      className="w-full pl-9 pr-8 py-2.5 text-xs sm:text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                    />
+                    {suggestionsLoading && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700 absolute right-3 top-1/2 -translate-y-1/2" />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!liveGpsCoords || isLocating || addressQuery.trim().length < 2}
+                    onClick={handleGeocodeAddress}
+                    className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {t.findOnMapBtn}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={!liveGpsCoords || isLocating || addressQuery.trim().length < 2}
-                  onClick={handleGeocodeAddress}
-                  className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  {t.findOnMapBtn}
-                </button>
-              </div>
 
-              {liveGpsCoords &&
-                suggestionsOpen &&
-                (visibleAutocompleteList.length > 0 ||
-                  (addressQuery.trim().length < 2 && recentPlacesList.length > 0)) && (
-                  <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-64 overflow-y-auto">
+                {liveGpsCoords &&
+                  suggestionsOpen &&
+                  (visibleAutocompleteList.length > 0 ||
+                    (addressQuery.trim().length < 2 && recentPlacesList.length > 0)) && (
+                    <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-64 overflow-y-auto">
                     <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500">
                       {addressQuery.trim().length < 2
                         ? t.recentUsedLabel
@@ -2575,7 +2760,10 @@ export function PostJobForm({
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {(place.isApproximate || place.source === 'gemini') && (
+                          {(place.isApproximate ||
+                            place.source === 'gemini' ||
+                            place.source === 'indiapost' ||
+                            place.source === 'directory') && (
                             <span className="text-[10px] font-semibold text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
                               {t.approximateBadge}
                             </span>
@@ -2590,6 +2778,90 @@ export function PostJobForm({
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Open in Google Maps + Search on Google quick action buttons */}
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={
+                    lat !== null && lng !== null
+                      ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+                      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                          [shopName.trim(), addressQuery.trim(), area.trim(), city.trim(), 'India']
+                            .filter(Boolean)
+                            .join(' ') || 'India'
+                        )}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                  <span>{t.openInGoogleMapsBtn}</span>
+                </a>
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(
+                    [shopName.trim(), addressQuery.trim() || area.trim(), city.trim()]
+                      .filter(Boolean)
+                      .join(' ') || 'local shop India'
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Search className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                  <span>{t.searchOnGoogleBtn}</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Paste Google Maps link to pin exact shop */}
+            <div className="p-3 bg-white border border-slate-200 rounded-lg space-y-1.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <label
+                  htmlFor="paste-maps-link-input"
+                  className="text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5"
+                >
+                  <Link2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                  <span>{t.pasteMapsLinkLabel}</span>
+                </label>
+                {mapsLinkResolved && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-800">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.mapsLinkResolvedNote}</span>
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="paste-maps-link-input"
+                  type="url"
+                  disabled={!liveGpsCoords || resolvingMapsLink}
+                  value={mapsLinkInput}
+                  onChange={(e) => {
+                    setMapsLinkInput(e.target.value);
+                    setMapsLinkResolved(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleResolveMapsLink();
+                    }
+                  }}
+                  placeholder={t.pasteMapsLinkPlaceholder}
+                  className="flex-1 px-3 py-2 text-xs sm:text-sm bg-slate-50 focus:bg-white disabled:bg-slate-100 disabled:text-slate-500 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+                <button
+                  type="button"
+                  disabled={!liveGpsCoords || resolvingMapsLink || mapsLinkInput.trim().length < 8}
+                  onClick={handleResolveMapsLink}
+                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  {resolvingMapsLink && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{resolvingMapsLink ? t.resolvingMapsLinkBtn : t.resolveMapsLinkBtn}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">{t.mapsLinkHint}</p>
             </div>
 
             {/* Minimal Required Location Fields: PIN Code (within live range) · Verified City · Locality */}
@@ -2709,6 +2981,8 @@ export function PostJobForm({
               userGpsCoords={userGpsCoords}
               allowedRadiusKm={postRadiusKm}
               recenterLabel={t.recenterGpsBtn}
+              streetLabel={t.mapTypeStreet}
+              satelliteLabel={t.mapTypeSatellite}
               isApproximate={locationNeedsConfirmation}
               approximateBadgeLabel={t.approximateLocationBanner}
               onChange={(nextLat, nextLng) =>

@@ -117,7 +117,11 @@ function ensureDirectoryLoaded(): {
   return { entries, pinMap };
 }
 
-function buildSuggestion(entry: IndexedPinEntry, officeName: string, idx: number): OfflinePincodeSuggestion {
+function buildSuggestion(
+  entry: IndexedPinEntry,
+  officeName: string,
+  idx: number
+): OfflinePincodeSuggestion {
   const cleanArea = clampStr(officeName || entry.district, BLUEPRINT_LIMITS.AREA_MAX);
   const cleanCity = clampStr(entry.district, BLUEPRINT_LIMITS.CITY_MAX);
   const cleanState = clampStr(entry.state, 50);
@@ -145,6 +149,7 @@ function buildSuggestion(entry: IndexedPinEntry, officeName: string, idx: number
     lat: entry.lat,
     lng: entry.lng,
     source: 'indiapost',
+    isApproximate: true,
   };
 }
 
@@ -177,19 +182,38 @@ export function searchOfflinePincodeDirectory(
       return lookupOfflinePincode(digitsOnly, capped);
     }
     const { entries } = ensureDirectoryLoaded();
-    const out: OfflinePincodeSuggestion[] = [];
+    const cleanPinHint = pincodeHint.replace(/\D/g, '');
+    const normCityHint = normalizeSearchText(cityHint);
+    const matches: Array<{ score: number; item: OfflinePincodeSuggestion }> = [];
     for (const entry of entries) {
       if (entry.pin.startsWith(digitsOnly)) {
-        out.push(buildSuggestion(entry, entry.offices[0] || entry.district, 0));
-        if (out.length >= capped) break;
+        const cityMatch =
+          normCityHint &&
+          (entry.districtNorm.includes(normCityHint) || normCityHint.includes(entry.districtNorm))
+            ? 20
+            : 0;
+        const pinPrefixMatch =
+          cleanPinHint && entry.pin.startsWith(cleanPinHint.slice(0, 3)) ? 10 : 0;
+        matches.push({
+          score: cityMatch + pinPrefixMatch,
+          item: buildSuggestion(entry, entry.offices[0] || entry.district, 0),
+        });
       }
     }
-    return out;
+    matches.sort((a, b) => b.score - a.score);
+    return matches.slice(0, capped).map((m) => m.item);
   }
 
-  const normQuery = normalizeSearchText(q);
+  // Support combined locality + 6-digit PIN queries such as "Vastrapur 380015"
+  const embeddedPinMatch = q.match(/\b([1-9][0-9]{5})\b/);
+  const embeddedPin = embeddedPinMatch ? embeddedPinMatch[1] : '';
+  const textWithoutPin = embeddedPin ? q.replace(/\b[1-9][0-9]{5}\b/g, ' ').trim() : q;
+
+  const normQuery = normalizeSearchText(textWithoutPin);
   const tokens = normQuery.split(' ').filter((t) => t.length >= 2);
-  if (tokens.length === 0) return [];
+  if (tokens.length === 0) {
+    return embeddedPin ? lookupOfflinePincode(embeddedPin, capped) : [];
+  }
 
   const normCityHint = normalizeSearchText(cityHint);
   const cleanPinHint = pincodeHint.replace(/\D/g, '');
@@ -198,13 +222,30 @@ export function searchOfflinePincodeDirectory(
   const ranked: Array<{ score: number; item: OfflinePincodeSuggestion }> = [];
 
   for (const entry of entries) {
-    const cityBoost =
-      normCityHint && (entry.districtNorm.includes(normCityHint) || normCityHint.includes(entry.districtNorm))
-        ? 8
-        : 0;
-    const pinBoost = cleanPinHint && entry.pin === cleanPinHint ? 12 : 0;
+    // When user specifies an embedded 6-digit PIN alongside locality words (e.g. "Vastrapur 380015"),
+    // prioritize that exact PIN first while also allowing city/office matches if PIN is typoed.
+    const embeddedPinBoost = embeddedPin
+      ? entry.pin === embeddedPin
+        ? 45
+        : entry.pin.slice(0, 3) === embeddedPin.slice(0, 3)
+          ? 6
+          : 0
+      : 0;
 
-    // Fast pre-check when multiple tokens: see if district + state + combined offices contain tokens
+    const cityBoost =
+      normCityHint &&
+      (entry.districtNorm.includes(normCityHint) ||
+        normCityHint.includes(entry.districtNorm) ||
+        entry.stateNorm.includes(normCityHint))
+        ? 16
+        : 0;
+    const pinBoost =
+      cleanPinHint && entry.pin === cleanPinHint
+        ? 22
+        : cleanPinHint && cleanPinHint.length >= 3 && entry.pin.startsWith(cleanPinHint.slice(0, 3))
+          ? 8
+          : 0;
+
     let districtHits = 0;
     for (const tok of tokens) {
       if (entry.districtNorm.includes(tok) || entry.stateNorm.includes(tok)) {
@@ -233,11 +274,11 @@ export function searchOfflinePincodeDirectory(
 
       if (matched < tokens.length) continue;
 
-      let score = matched * 10 + prefixMatches * 3 + cityBoost + pinBoost;
-      if (offNorm === normQuery) score += 25;
-      else if (offNorm.startsWith(normQuery)) score += 12;
+      let score =
+        matched * 10 + prefixMatches * 4 + embeddedPinBoost + cityBoost + pinBoost;
+      if (offNorm === normQuery) score += 28;
+      else if (offNorm.startsWith(normQuery)) score += 14;
 
-      // Prefer Head Offices / Town offices over obscure rural Branch Offices when scores tie
       const rawOffice = entry.offices[i] || '';
       if (rawOffice.includes('H.O') || rawOffice.includes('G.P.O')) {
         score += 2;
@@ -254,12 +295,22 @@ export function searchOfflinePincodeDirectory(
         score: bestOfficeScore,
         item: buildSuggestion(entry, entry.offices[bestOfficeIdx], bestOfficeIdx),
       });
-    } else if (tokens.length === 1 && districtHits === 1 && entry.districtNorm.startsWith(tokens[0])) {
-      const idx = 0;
-      const baseScore = (entry.districtNorm === tokens[0] ? 24 : 15) + cityBoost + pinBoost;
+    } else if (
+      tokens.length === 1 &&
+      districtHits === 1 &&
+      entry.districtNorm.startsWith(tokens[0])
+    ) {
+      const baseScore =
+        (entry.districtNorm === tokens[0] ? 24 : 15) + embeddedPinBoost + cityBoost + pinBoost;
       ranked.push({
         score: baseScore,
-        item: buildSuggestion(entry, entry.offices[0] || entry.district, idx),
+        item: buildSuggestion(entry, entry.offices[0] || entry.district, 0),
+      });
+    } else if (embeddedPin && entry.pin === embeddedPin) {
+      // Fallback: if PIN matched exactly even when text token didn't match post-office name directly
+      ranked.push({
+        score: 20 + cityBoost,
+        item: buildSuggestion(entry, entry.offices[0] || entry.district, 0),
       });
     }
   }

@@ -351,6 +351,17 @@ export interface TranslationDict {
   approximateBadge: string;
   confirmApproximatePinErr: string;
   areaNotFoundErr: string;
+  pasteMapsLinkLabel: string;
+  pasteMapsLinkPlaceholder: string;
+  resolveMapsLinkBtn: string;
+  resolvingMapsLinkBtn: string;
+  mapsLinkHint: string;
+  mapsLinkNoCoordsErr: string;
+  mapsLinkResolvedNote: string;
+  openInGoogleMapsBtn: string;
+  searchOnGoogleBtn: string;
+  mapTypeStreet: string;
+  mapTypeSatellite: string;
   // Phase 3: Trust & Safety, DPDP Privacy/Terms, Report/Block, Ratings
   neverPayBannerTitle: string;
   neverPayBannerSub: string;
@@ -767,7 +778,7 @@ const en: TranslationDict = {
   showJobsWithoutLocationHint: 'Include older jobs without map coordinates',
   approximateLocationBanner: 'Approximate - please confirm on the map',
   approximateLocationSub:
-    'This pin was placed automatically from AI text. Move the pin to the exact shop or tap Confirm below before publishing.',
+    'This pin was placed from an area/PIN center or AI text. Move the pin to the exact shop or tap Confirm below before publishing.',
   confirmMapPinBtn: 'Confirm pin on map',
   locationConfirmedBadge: 'Pin confirmed',
   approximateBadge: 'Approximate',
@@ -775,6 +786,18 @@ const en: TranslationDict = {
     'Please confirm or move the approximate pin on the map before publishing.',
   areaNotFoundErr:
     'Could not find that city, area, or PIN code. Try choosing from suggestions.',
+  pasteMapsLinkLabel: 'Paste Google Maps link',
+  pasteMapsLinkPlaceholder: 'https://maps.app.goo.gl/... or Google Maps link',
+  resolveMapsLinkBtn: 'Fetch Pin',
+  resolvingMapsLinkBtn: 'Checking...',
+  mapsLinkHint: 'How to get the link: Open Google Maps, find the shop, tap Share, then paste here.',
+  mapsLinkNoCoordsErr:
+    'Could not find map coordinates in that link. Please paste a direct Google Maps shop link or drag the pin on the map.',
+  mapsLinkResolvedNote: 'Pinned location from Google Maps link.',
+  openInGoogleMapsBtn: 'Open in Google Maps',
+  searchOnGoogleBtn: 'Search on Google',
+  mapTypeStreet: 'Map',
+  mapTypeSatellite: 'Satellite',
   neverPayBannerTitle: 'Never pay money to get a job',
   neverPayBannerSub:
     'No genuine shopkeeper asks for registration fees, security deposits, or UPI advance. Report anyone asking for money.',
@@ -1265,7 +1288,7 @@ const hi: TranslationDict = {
   showJobsWithoutLocationHint: 'पुराने काम जिनमें मैप पिन नहीं है',
   approximateLocationBanner: 'अनुमानित लोकेशन - कृपया मैप पर पक्का करें',
   approximateLocationSub:
-    'यह पिन AI द्वारा अपने आप लगाया गया है। पोस्ट करने से पहले पिन को सही दुकान पर खिसकाएं या नीचे पक्का करें बटन दबाएं।',
+    'यह पिन इलाके/पिन कोड केंद्र या AI से लगाया गया है। पोस्ट करने से पहले पिन को सही दुकान पर खिसकाएं या नीचे पक्का करें बटन दबाएं।',
   confirmMapPinBtn: 'मैप पर लोकेशन पक्का करें',
   locationConfirmedBadge: 'पिन पक्का हुआ',
   approximateBadge: 'अनुमानित',
@@ -1273,6 +1296,18 @@ const hi: TranslationDict = {
     'पोस्ट करने से पहले कृपया मैप पर अनुमानित लोकेशन पिन को जांच कर पक्का करें।',
   areaNotFoundErr:
     'यह शहर, इलाका या पिन कोड नहीं मिला। कृपया सुझावों में से चुनें।',
+  pasteMapsLinkLabel: 'Google Maps लिंक चिपकाएं',
+  pasteMapsLinkPlaceholder: 'https://maps.app.goo.gl/... या Google Maps लिंक',
+  resolveMapsLinkBtn: 'पिन लाएं',
+  resolvingMapsLinkBtn: 'जाँच रहे हैं...',
+  mapsLinkHint: 'लिंक कैसे लें: Google Maps खोलें, दुकान खोजें, Share दबाएं और यहाँ चिपकाएं।',
+  mapsLinkNoCoordsErr:
+    'इस लिंक में मैप की जगह (निर्देशांक) नहीं मिली। कृपया दुकान का सीधा Google Maps लिंक चिपकाएं या मैप पर पिन खिसकाएं।',
+  mapsLinkResolvedNote: 'Google Maps लिंक से दुकान की पक्की जगह सेट हो गई है।',
+  openInGoogleMapsBtn: 'Google Maps में खोलें',
+  searchOnGoogleBtn: 'Google पर खोजें',
+  mapTypeStreet: 'नक्शा',
+  mapTypeSatellite: 'सैटेलाइट',
   neverPayBannerTitle: 'काम पाने के लिए कभी पैसे न दें',
   neverPayBannerSub:
     'कोई भी असली दुकानदार रजिस्ट्रेशन फीस, सिक्योरिटी या एडवांस UPI नहीं मांगता। पैसे मांगने वाले की तुरंत रिपोर्ट करें।',
@@ -1662,7 +1697,7 @@ const mr: TranslationDict = {
   showJobsWithoutLocationHint: 'मॅप पिन नसलेली जुनी कामे समाविष्ट करा',
   approximateLocationBanner: 'अंदाजे ठिकाण - कृपया मॅपवर पक्के करा',
   approximateLocationSub:
-    'हा पिन AI ने अंदाजे लावला आहे. काम पोस्ट करण्यापूर्वी पिन अचूक दुकानावर हलवा किंवा खाली पुष्टी करा दाबा.',
+    'हा पिन भाग/पिन कोड केंद्र किंवा AI वरून अंदाजे लावला आहे. काम पोस्ट करण्यापूर्वी पिन अचूक दुकानावर हलवा किंवा खाली पुष्टी करा दाबा.',
   confirmMapPinBtn: 'मॅपवर पिन पक्का करा',
   locationConfirmedBadge: 'पिन पक्का झाला',
   approximateBadge: 'अंदाजे',
@@ -1670,6 +1705,18 @@ const mr: TranslationDict = {
     'प्रकाशित करण्यापूर्वी कृपया मॅपवरील अंदाजे पिन तपासा आणि पक्का करा.',
   areaNotFoundErr:
     'ते शहर, परिसर किंवा पिन कोड सापडला नाही. कृपया यादीतून निवडा.',
+  pasteMapsLinkLabel: 'Google Maps लिंक पेस्ट करा',
+  pasteMapsLinkPlaceholder: 'https://maps.app.goo.gl/... किंवा Google Maps लिंक',
+  resolveMapsLinkBtn: 'पिन आणा',
+  resolvingMapsLinkBtn: 'तपासत आहे...',
+  mapsLinkHint: 'लिंक कशी मिळवावी: Google Maps उघडा, दुकान शोधा, Share टॅप करा आणि येथे पेस्ट करा.',
+  mapsLinkNoCoordsErr:
+    'त्या लिंकमध्ये नकाशाचे निर्देशांक सापडले नाहीत. कृपया थेट Google Maps दुकानाची लिंक पेस्ट करा किंवा मॅपवर पिन सरकवा.',
+  mapsLinkResolvedNote: 'Google Maps लिंकवरून अचूक ठिकाण पिन केले आहे.',
+  openInGoogleMapsBtn: 'Google Maps मध्ये उघडा',
+  searchOnGoogleBtn: 'Google वर शोधा',
+  mapTypeStreet: 'नकाशा',
+  mapTypeSatellite: 'सॅटेलाइट',
   neverPayBannerTitle: 'काम मिळवण्यासाठी कधीही पैसे देऊ नका',
   neverPayBannerSub:
     'कोणताही खरा दुकानदार नोंदणी शुल्क, अनामत किंवा अ‍ॅडव्हान्स UPI मागत नाही. पैसे मागणाऱ्याची लगेच तक्रार करा.',
@@ -2059,7 +2106,7 @@ const bn: TranslationDict = {
   showJobsWithoutLocationHint: 'ম্যাপ পিন না থাকা পুরনো কাজগুলো দেখান',
   approximateLocationBanner: 'আনুমানিক অবস্থান - দয়া করে ম্যাপে নিশ্চিত করুন',
   approximateLocationSub:
-    'এই পিনটি AI থেকে আনুমানিকভাবে বসানো হয়েছে। প্রকাশ করার আগে পিনটি সঠিক দোকানে সরান বা নিচে নিশ্চিত করুন চাপুন।',
+    'এই পিনটি এলাকা/পিন কেন্দ্র বা AI থেকে আনুমানিকভাবে বসানো হয়েছে। প্রকাশ করার আগে পিনটি সঠিক দোকানে সরান বা নিচে নিশ্চিত করুন চাপুন।',
   confirmMapPinBtn: 'ম্যাপে পিন নিশ্চিত করুন',
   locationConfirmedBadge: 'পিন নিশ্চিত',
   approximateBadge: 'আনুমানিক',
@@ -2067,6 +2114,18 @@ const bn: TranslationDict = {
     'পোস্ট প্রকাশ করার আগে দয়া করে ম্যাপে আনুমানিক পিনটি নিশ্চিত বা ঠিক করুন।',
   areaNotFoundErr:
     'সেই শহর, এলাকা বা পিন কোড পাওয়া যায়নি। অনুগ্রহ করে তালিকা থেকে বাছুন।',
+  pasteMapsLinkLabel: 'Google Maps লিংক পেস্ট করুন',
+  pasteMapsLinkPlaceholder: 'https://maps.app.goo.gl/... বা Google Maps লিংক',
+  resolveMapsLinkBtn: 'পিন আনুন',
+  resolvingMapsLinkBtn: 'যাচাই হচ্ছে...',
+  mapsLinkHint: 'লিংক কীভাবে পাবেন: Google Maps খুলুন, দোকান খুঁজুন, Share চাপুন এবং এখানে পেস্ট করুন।',
+  mapsLinkNoCoordsErr:
+    'ঐ লিংক থেকে ম্যাপের অবস্থান পাওয়া যায়নি। সরাসরি দোকানের Google Maps লিংক দিন অথবা ম্যাপে পিন সরান।',
+  mapsLinkResolvedNote: 'Google Maps লিংক থেকে সঠিক স্থান পিন করা হয়েছে।',
+  openInGoogleMapsBtn: 'Google Maps-এ খুলুন',
+  searchOnGoogleBtn: 'Google-এ খুঁজুন',
+  mapTypeStreet: 'ম্যাপ',
+  mapTypeSatellite: 'স্যাটেলাইট',
   neverPayBannerTitle: 'কাজ পাওয়ার জন্য কখনোই টাকা দেবেন না',
   neverPayBannerSub:
     'কোনো আসল দোকানদার রেজিস্ট্রেশন ফি, সিকিউরিটি ডিপোজিট বা অগ্রিম UPI চান না। টাকা চাইলে সাথে সাথে রিপোর্ট করুন।',
@@ -2456,7 +2515,7 @@ const ta: TranslationDict = {
   showJobsWithoutLocationHint: 'வரைபட பின் இல்லாத பழைய வேலைகளையும் காட்டு',
   approximateLocationBanner: 'தோராயமான இடம் - வரைபடத்தில் உறுதிப்படுத்தவும்',
   approximateLocationSub:
-    'இந்த பின் AI உரையிலிருந்து தானாக வைக்கப்பட்டது. வெளியிடும் முன் கடையின் சரியான இடத்திற்கு பின்-ஐ நகர்த்தவும் அல்லது கீழே உறுதிப்படுத்தவும்.',
+    'இந்த பின் பகுதி/பின்கோட் மையம் அல்லது AI உரையிலிருந்து வைக்கப்பட்டது. வெளியிடும் முன் கடையின் சரியான இடத்திற்கு பின்-ஐ நகர்த்தவும் அல்லது கீழே உறுதிப்படுத்தவும்.',
   confirmMapPinBtn: 'வரைபடத்தில் பின்-ஐ உறுதி செய்',
   locationConfirmedBadge: 'பின் உறுதி செய்யப்பட்டது',
   approximateBadge: 'தோராயமானது',
@@ -2464,6 +2523,18 @@ const ta: TranslationDict = {
     'வெளியிடும் முன் வரைபடத்தில் உள்ள தோராயமான பின்-ஐ உறுதிப்படுத்தவும் அல்லது நகர்த்தவும்.',
   areaNotFoundErr:
     'அந்த நகரம், பகுதி அல்லது பின்கோட் கிடைக்கவில்லை. பரிந்துரைகளிலிருந்து தேர்வு செய்யவும்.',
+  pasteMapsLinkLabel: 'Google Maps இணைப்பை ஒட்டவும்',
+  pasteMapsLinkPlaceholder: 'https://maps.app.goo.gl/... அல்லது Google Maps இணைப்பு',
+  resolveMapsLinkBtn: 'பின் பெறுக',
+  resolvingMapsLinkBtn: 'சரிபார்க்கிறது...',
+  mapsLinkHint: 'இணைப்பு பெறுவது எப்படி: Google Maps திறந்து, கடையைக் கண்டறிந்து, Share தட்டி இங்கே ஒட்டவும்.',
+  mapsLinkNoCoordsErr:
+    'அந்த இணைப்பில் வரைபட ஆயத்தொலைவுகள் இல்லை. நேரடி Google Maps கடை இணைப்பை ஒட்டவும் அல்லது வரைபடத்தில் பின்-ஐ நகர்த்தவும்.',
+  mapsLinkResolvedNote: 'Google Maps இணைப்பிலிருந்து இடம் பின் செய்யப்பட்டது.',
+  openInGoogleMapsBtn: 'Google Maps-இல் திற',
+  searchOnGoogleBtn: 'Google-இல் தேடு',
+  mapTypeStreet: 'வரைபடம்',
+  mapTypeSatellite: 'செயற்கைக்கோள்',
   neverPayBannerTitle: 'வேலை பெற ஒருபோதும் பணம் கொடுக்காதீர்கள்',
   neverPayBannerSub:
     'உண்மையான கடைக்காரர்கள் பதிவுக் கட்டணம், டெபாசிட் அல்லது முன்பணம் கேட்க மாட்டார்கள். பணம் கேட்பவர்களை உடனே புகார் செய்யவும்.',

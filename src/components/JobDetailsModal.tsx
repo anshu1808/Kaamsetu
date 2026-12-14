@@ -5,12 +5,14 @@ import {
   Bookmark,
   Calendar,
   CheckCircle2,
+  ExternalLink,
   Flag,
   Loader2,
   MapPin,
   MessageSquare,
   Navigation,
   Phone,
+  Search,
   Star,
   Undo2,
   Users,
@@ -384,16 +386,40 @@ export function JobDetailsModal({
           )}
 
           {hasCoords && (
-            <a
-              href={`https://www.google.com/maps/dir/?api=1&destination=${job.lat},${job.lng}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl"
-            >
-              <Navigation className="w-4 h-4 text-teal-700" />
-              <span>{t.getDirectionsBtn}</span>
-            </a>
+            <>
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${job.lat},${job.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl whitespace-nowrap"
+              >
+                <Navigation className="w-4 h-4 text-teal-700 shrink-0" />
+                <span>{t.getDirectionsBtn}</span>
+              </a>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${job.lat},${job.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl whitespace-nowrap"
+              >
+                <ExternalLink className="w-4 h-4 text-teal-700 shrink-0" />
+                <span>{t.openInGoogleMapsBtn}</span>
+              </a>
+            </>
           )}
+          <a
+            href={`https://www.google.com/search?q=${encodeURIComponent(
+              [job.shopName, job.locationLabel || `${job.area}, ${job.city}`]
+                .filter(Boolean)
+                .join(' ')
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl whitespace-nowrap"
+          >
+            <Search className="w-4 h-4 text-teal-700 shrink-0" />
+            <span>{t.searchOnGoogleBtn}</span>
+          </a>
 
           <a
             href={buildGoogleCalendarUrl({

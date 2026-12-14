@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { AlertTriangle, LocateFixed } from 'lucide-react';
+import { AlertTriangle, Layers, LocateFixed } from 'lucide-react';
 
 interface LocationPickerMapProps {
   lat: number | null;
@@ -11,6 +11,8 @@ interface LocationPickerMapProps {
   userGpsCoords?: { lat: number; lng: number } | null;
   allowedRadiusKm?: number;
   recenterLabel?: string;
+  streetLabel?: string;
+  satelliteLabel?: string;
   isApproximate?: boolean;
   approximateBadgeLabel?: string;
   onChange: (lat: number, lng: number) => void;
@@ -20,6 +22,10 @@ interface LocationPickerMapProps {
 const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629]; // India center fallback
 const MAP_TILE_URL =
   import.meta.env.VITE_MAP_TILE_URL || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ESRI_SATELLITE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_ATTRIBUTION =
+  'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -60,6 +66,8 @@ export function LocationPickerMap({
   userGpsCoords,
   allowedRadiusKm = 30,
   recenterLabel = 'Center on GPS',
+  streetLabel = 'Map',
+  satelliteLabel = 'Satellite',
   isApproximate = false,
   approximateBadgeLabel = 'Approximate - please confirm on the map',
   onChange,
@@ -67,12 +75,14 @@ export function LocationPickerMap({
 }: LocationPickerMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const gpsMarkerRef = useRef<L.Marker | null>(null);
   const gpsCircleRef = useRef<L.Circle | null>(null);
   const lastCenteredCoordRef = useRef<string | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const [mapLayer, setMapLayer] = useState<'street' | 'satellite'>('street');
 
   useEffect(() => {
     const el = containerRef.current;
@@ -92,7 +102,7 @@ export function LocationPickerMap({
       zoomControl: true,
     });
 
-    L.tileLayer(MAP_TILE_URL, {
+    tileLayerRef.current = L.tileLayer(MAP_TILE_URL, {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
@@ -123,12 +133,38 @@ export function LocationPickerMap({
       observer?.disconnect();
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
       markerRef.current = null;
       gpsMarkerRef.current = null;
       gpsCircleRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      tileLayerRef.current.remove();
+      tileLayerRef.current = null;
+    }
+
+    const layer =
+      mapLayer === 'satellite'
+        ? L.tileLayer(ESRI_SATELLITE_URL, {
+            attribution: ESRI_ATTRIBUTION,
+            maxZoom: 19,
+          })
+        : L.tileLayer(MAP_TILE_URL, {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19,
+          });
+
+    layer.addTo(map);
+    layer.bringToBack();
+    tileLayerRef.current = layer;
+  }, [mapLayer]);
 
   // Sync draggable work location marker + popup (fly only when coordinates actually change)
   useEffect(() => {
@@ -253,17 +289,32 @@ export function LocationPickerMap({
           </div>
         </div>
       )}
-      {onRecenterGps && (
+      <div className="absolute top-3 right-3 z-[400] flex items-center gap-1.5">
         <button
           type="button"
-          onClick={onRecenterGps}
-          title={recenterLabel}
-          className="absolute top-3 right-3 z-[400] min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white/95 hover:bg-white border border-slate-300 rounded-lg shadow-md transition-colors"
+          onClick={() =>
+            setMapLayer((prev) => (prev === 'street' ? 'satellite' : 'street'))
+          }
+          aria-pressed={mapLayer === 'satellite'}
+          aria-label={mapLayer === 'satellite' ? streetLabel : satelliteLabel}
+          title={mapLayer === 'satellite' ? streetLabel : satelliteLabel}
+          className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-800 bg-white/95 hover:bg-white border border-slate-300 rounded-lg shadow-md transition-colors whitespace-nowrap"
         >
-          <LocateFixed className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-          <span>{recenterLabel}</span>
+          <Layers className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+          <span>{mapLayer === 'satellite' ? streetLabel : satelliteLabel}</span>
         </button>
-      )}
+        {onRecenterGps && (
+          <button
+            type="button"
+            onClick={onRecenterGps}
+            title={recenterLabel}
+            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white/95 hover:bg-white border border-slate-300 rounded-lg shadow-md transition-colors whitespace-nowrap"
+          >
+            <LocateFixed className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+            <span>{recenterLabel}</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

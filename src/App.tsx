@@ -88,9 +88,10 @@ import { ReportBlockModal, ReportTarget } from './components/ReportBlockModal';
 import { RatingModal, RatingTarget } from './components/RatingModal';
 import { buildSampleTestJobs } from './data/sampleJobs';
 import {
-  autocompletePlacesClient,
   geocodeAddressClient,
   lookupPincodeClient,
+  placeDetailsClient,
+  placesSearchClient,
   PlaceSuggestion,
   reverseGeocodeClient,
 } from './services/aiClient';
@@ -247,6 +248,16 @@ export default function App() {
   const [areaSuggestions, setAreaSuggestions] = useState<PlaceSuggestion[]>([]);
   const [areaSearching, setAreaSearching] = useState(false);
   const [areaSearchError, setAreaSearchError] = useState<string | null>(null);
+  const workerPlacesSessionRef = useRef<string>('');
+  const getWorkerPlacesSession = useCallback(() => {
+    if (!workerPlacesSessionRef.current) {
+      workerPlacesSessionRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `wk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return workerPlacesSessionRef.current;
+  }, []);
 
   const isOnline = useOnlineStatus();
   const { needRefresh, updateApp, dismissUpdate } = usePWAUpdate();
@@ -776,7 +787,12 @@ export default function App() {
             setAreaSuggestions(pinRes.suggestions || []);
           }
         } else {
-          const autoRes = await autocompletePlacesClient(q, '', 8);
+          const autoRes = await placesSearchClient({
+            query: q,
+            cityHint: liveGpsCity || profile?.city || '',
+            sessionToken: getWorkerPlacesSession(),
+            limit: 8,
+          });
           if (!cancelled) {
             setAreaSuggestions(autoRes.suggestions || []);
           }
@@ -792,7 +808,7 @@ export default function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [areaSearchInput, changeAreaOpen, workerCoords]);
+  }, [areaSearchInput, changeAreaOpen, workerCoords, liveGpsCity, profile?.city, getWorkerPlacesSession]);
 
   const handleSelectWorkerArea = useCallback(async (place: PlaceSuggestion) => {
     setAreaSearchError(null);
@@ -802,10 +818,28 @@ export default function App() {
       place.fullLabel ||
       [place.area, place.city, place.pincode].filter(Boolean).join(', ');
 
+    if (place.placeId && (place.needsDetails || !nextLat || !nextLng)) {
+      setAreaSearching(true);
+      try {
+        const details = await placeDetailsClient({
+          placeId: place.placeId,
+          sessionToken: getWorkerPlacesSession(),
+        });
+        workerPlacesSessionRef.current = '';
+        nextLat = details.place.lat;
+        nextLng = details.place.lng;
+        if (details.place.fullLabel) nextLabel = details.place.fullLabel;
+      } catch {
+        // fallback below if geocode needed
+      } finally {
+        setAreaSearching(false);
+      }
+    }
+
     if (!nextLat || !nextLng) {
       setAreaSearching(true);
       try {
-        const geo = await geocodeAddressClient(nextLabel);
+        const geo = await geocodeAddressClient(nextLabel, liveGpsCity || profile?.city || '');
         nextLat = geo.lat;
         nextLng = geo.lng;
         if (geo.label) nextLabel = geo.label;
@@ -829,7 +863,7 @@ export default function App() {
     setAreaSearchInput('');
     setAreaSuggestions([]);
     setChangeAreaOpen(false);
-  }, [t.areaNotFoundErr]);
+  }, [t.areaNotFoundErr, liveGpsCity, profile?.city, getWorkerPlacesSession]);
 
   const handleSubmitWorkerAreaSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -845,12 +879,17 @@ export default function App() {
           return;
         }
       }
-      const auto = await autocompletePlacesClient(q, '', 5);
+      const auto = await placesSearchClient({
+        query: q,
+        cityHint: liveGpsCity || profile?.city || '',
+        sessionToken: getWorkerPlacesSession(),
+        limit: 5,
+      });
       if (auto.suggestions.length > 0) {
         await handleSelectWorkerArea(auto.suggestions[0]);
         return;
       }
-      const geo = await geocodeAddressClient(q);
+      const geo = await geocodeAddressClient(q, liveGpsCity || profile?.city || '');
       await handleSelectWorkerArea({
         id: `area_${Date.now()}`,
         primaryName: geo.area || geo.city || q,
@@ -2581,6 +2620,7 @@ export default function App() {
                     currentUser={user}
                     profile={profile}
                     defaultPhone={privateInfo?.phone || user?.phoneNumber || ''}
+                    savedCityHint={profile?.city || ''}
                     language={language}
                     t={t}
                     liveGpsCoords={workerCoords}

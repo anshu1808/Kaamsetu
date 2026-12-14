@@ -7,11 +7,11 @@ import {
   WageType,
 } from '../types';
 
-export const AI_TIMEOUT_MS = 15_000;
+export const AI_TIMEOUT_MS = 25_000;
 
 export class AiRequestTimeoutError extends Error {
   constructor(
-    message = 'AI helper took longer than 15 seconds. You can fill or edit the fields manually.'
+    message = 'AI helper took longer than 25 seconds. You can fill or edit the fields manually.'
   ) {
     super(message);
     this.name = 'AiRequestTimeoutError';
@@ -40,8 +40,17 @@ export interface FairWageHint {
   warningText: string;
 }
 
+export type PlaceSuggestionSource =
+  | 'google'
+  | 'directory'
+  | 'osm'
+  | 'indiapost'
+  | 'gemini';
+
 export interface PlaceSuggestion {
   id: string;
+  placeId?: string;
+  needsDetails?: boolean;
   primaryName: string;
   secondaryLabel: string;
   fullLabel: string;
@@ -51,7 +60,7 @@ export interface PlaceSuggestion {
   pincode: string;
   lat: number;
   lng: number;
-  source: 'directory' | 'osm' | 'indiapost' | 'gemini';
+  source: PlaceSuggestionSource;
   isApproximate?: boolean;
 }
 
@@ -225,6 +234,43 @@ export async function autocompletePlacesClient(
   });
 }
 
+export async function placesSearchClient(params: {
+  query: string;
+  cityHint?: string;
+  pincodeHint?: string;
+  biasLat?: number;
+  biasLng?: number;
+  sessionToken?: string;
+  limit?: number;
+}): Promise<{ suggestions: PlaceSuggestion[]; provider?: 'google' | 'fallback' }> {
+  return postOptionalAuth<{ suggestions: PlaceSuggestion[]; provider?: 'google' | 'fallback' }>(
+    '/api/places-search',
+    params
+  );
+}
+
+export async function placeDetailsClient(params: {
+  placeId: string;
+  sessionToken?: string;
+}): Promise<{ place: PlaceSuggestion }> {
+  return postOptionalAuth<{ place: PlaceSuggestion }>('/api/place-details', params);
+}
+
+export async function resolveMapsLinkClient(url: string): Promise<{
+  lat: number;
+  lng: number;
+  label: string;
+  city?: string;
+  area?: string;
+  state?: string;
+  pincode?: string;
+  resolvedUrl?: string;
+  source?: PlaceSuggestionSource;
+  isApproximate?: boolean;
+}> {
+  return postOptionalAuth('/api/resolve-maps-link', { url });
+}
+
 export async function lookupPincodeClient(
   pincode: string
 ): Promise<{ suggestions: PlaceSuggestion[] }> {
@@ -244,7 +290,7 @@ export async function geocodeAddressClient(
   city?: string;
   area?: string;
   pincode?: string;
-  source?: 'directory' | 'osm' | 'indiapost' | 'gemini';
+  source?: PlaceSuggestionSource;
   isApproximate?: boolean;
 }> {
   return postOptionalAuth<{
@@ -254,7 +300,7 @@ export async function geocodeAddressClient(
     city?: string;
     area?: string;
     pincode?: string;
-    source?: 'directory' | 'osm' | 'indiapost' | 'gemini';
+    source?: PlaceSuggestionSource;
     isApproximate?: boolean;
   }>('/api/geocode', {
     query,
@@ -315,7 +361,7 @@ export interface AssistantJobPatch {
   lng?: number;
   locationLabel?: string;
   locationApproximate?: boolean;
-  locationSource?: 'directory' | 'osm' | 'indiapost' | 'gemini';
+  locationSource?: PlaceSuggestionSource;
 }
 
 export interface AssistantProfilePatch {
